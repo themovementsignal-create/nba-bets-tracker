@@ -170,8 +170,9 @@ class UiTourTest {
         compose.onNodeWithTag("restPill").performClick()
         waitFor("Skip")
         shot("rest-timer-dialog")
-        tap("+15s")
-        tap("Skip")
+        // In the dialog: the inline shot clock has its own "Skip" button underneath.
+        tapInDialog("+15s")
+        tapInDialog("Skip")
 
         // Tick the last set, cut its rest short and hear the buzzer; then the exercise folds to one line.
         compose.onAllNodesWithText("✓")[2].performClick()
