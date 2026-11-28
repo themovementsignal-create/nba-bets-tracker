@@ -66,5 +66,6 @@ class BlockReportTest {
     @Test fun emptyPeriodStillReads() {
         val r = BlockReport.build(BlockReport.Input(start, end))
         assertTrue(r, r.contains("- Strength sessions: 0"))
+        assertTrue(BlockReport.build(BlockReport.Input(start, start)).contains("(1 day, 0.1 weeks)"))
     }
 }

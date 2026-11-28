@@ -63,7 +63,7 @@ object BlockReport {
 
         appendLine("# Bear training report")
         appendLine()
-        appendLine("Period: ${i.start.format(dayYearFmt)} – ${i.end.format(dayYearFmt)} ($days days, ${f1(weeks)} weeks).")
+        appendLine("Period: ${i.start.format(dayYearFmt)} – ${i.end.format(dayYearFmt)} ($days ${if (days == 1L) "day" else "days"}, ${f1(weeks)} weeks).")
         appendLine("Exported from Bear, my training log, to review this block and plan the next one.")
         appendLine("Units: kg, metres, seconds. Set RPE is 6–10 (10 = nothing left); session RPE is 1–10. Est. 1RM uses the Epley formula. Warm-up sets are marked W and left out of progress.")
         appendLine()
