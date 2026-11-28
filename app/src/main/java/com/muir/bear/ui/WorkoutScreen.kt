@@ -3,31 +3,22 @@
 package com.muir.bear.ui
 
 import com.muir.bear.data.isWarmup
-import com.muir.bear.data.SetKind
 import com.muir.bear.domain.setScore
 import com.muir.bear.domain.describeSet
 import androidx.compose.foundation.Canvas
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,18 +39,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,41 +61,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.muir.bear.Graph
 import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Rpe
-import kotlin.math.roundToInt
 import com.muir.bear.timer.RestTimer
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-// Column widths shared by the header row and the set rows so everything lines up.
-private val SetCol = 36.dp
-private val KgCol = 72.dp
-private val SecondCol = 64.dp
-private val CheckCol = 52.dp
-private val ColGap = 6.dp
 
 @Composable
 fun WorkoutScreen(workoutId: Long, nav: Nav) {
@@ -610,250 +578,6 @@ private fun ExerciseBlock(
     }
 }
 
-@Composable
-private fun HeaderCell(text: String, width: Dp) {
-    Text(
-        text, Modifier.width(width), style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-    )
-}
-
-private fun fieldLabels(type: String) = when (type) {
-    ExerciseType.TIMED -> "KG" to "SEC"
-    ExerciseType.LOAD_DISTANCE -> "KG" to "M"
-    ExerciseType.FLOORS -> "MIN" to "FLOORS"
-    ExerciseType.BODYWEIGHT -> "±KG" to "REPS"
-    else -> "KG" to "REPS"
-}
-
-/** Parses a template target like "5", "8-10", "30s", "20m" into a placeholder for the second field. */
-private fun targetPlaceholder(target: String): String = Regex("\\d+(\\.\\d+)?").find(target)?.value ?: ""
-
-@Composable
-private fun SetRow(
-    exercise: Exercise,
-    set: WorkoutSet,
-    label: String,
-    prev: WorkoutSet?,
-    above: WorkoutSet?,
-    prBest: Double,
-    isNext: Boolean = false,
-    restAfter: Boolean = true,
-    onTicked: (WorkoutSet) -> Unit = {},
-    /** The sets still to do after this one in the exercise (a timed set's intervals run on into them). */
-    followers: List<WorkoutSet> = emptyList(),
-) {
-    val dao = Graph.dao
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val type = exercise.type
-
-    fun secondOf(x: WorkoutSet?) = when (type) {
-        ExerciseType.TIMED -> x?.seconds?.toString()
-        ExerciseType.LOAD_DISTANCE -> x?.distanceM?.let { Calc.fmt(it) }
-        else -> x?.reps?.toString()
-    }
-
-    // Stairmaster: the first box is minutes (stored as seconds), not kg.
-    fun firstOf(x: WorkoutSet?): Double? =
-        if (type == ExerciseType.FLOORS) x?.seconds?.let { it / 60.0 } else x?.weightKg
-
-    var weight by remember(set.id) { mutableStateOf(Calc.fmt(firstOf(set))) }
-    var second by remember(set.id) { mutableStateOf(secondOf(set).orEmpty()) }
-
-    // Placeholders: last session's numbers, else the set above in this workout, else the template target.
-    // …or the starting load written in the target ("5 · 100 kg").
-    val targetLoad = Regex("(\\d+(?:\\.\\d+)?)\\s*kg").find(set.target)?.groupValues?.get(1)
-    val weightHint = (firstOf(prev) ?: firstOf(above))?.let { Calc.fmt(it) } ?: targetLoad ?: if (type == ExerciseType.BODYWEIGHT) "0" else ""
-    val secondHint = secondOf(prev) ?: secondOf(above) ?: targetPlaceholder(set.target)
-
-    fun build(completed: Boolean, w: String, s: String): WorkoutSet {
-        val wVal = Calc.parseNumber(w)
-        val sNum = Calc.parseNumber(s)
-        return when (type) {
-            ExerciseType.TIMED -> set.copy(weightKg = wVal, seconds = sNum?.toInt(), completed = completed)
-            ExerciseType.LOAD_DISTANCE -> set.copy(weightKg = wVal, distanceM = sNum, completed = completed)
-            ExerciseType.FLOORS -> set.copy(seconds = wVal?.let { (it * 60).roundToInt() }, reps = sNum?.toInt(), completed = completed)
-            else -> set.copy(weightKg = wVal, reps = sNum?.toInt(), completed = completed)
-        }
-    }
-
-    fun save(w: String, s: String) {
-        scope.launch { dao.updateSet(build(set.completed, w, s)) }
-    }
-
-    fun toggle() {
-        val running = RestTimer.state.value
-        if (!set.completed && running?.work == true && running.setId == set.id) {
-            // Tapped during the "on" countdown: done early, straight to rest.
-            RestTimer.skip(context)
-            return
-        }
-        if (set.completed) {
-            scope.launch { dao.updateSet(build(false, weight, second).copy(completedAt = null)) }
-            if (RestTimer.state.value?.setId == set.id) RestTimer.stop(context)
-        } else {
-            // One tap: empty fields take the previous / target values.
-            if (weight.isBlank()) weight = weightHint
-            if (second.isBlank()) second = secondHint
-            // Timed set (bike sprint, run, hold): count the seconds down first; when they run out the
-            // set is ticked and the rest starts by itself, then the next set, and so on.
-            val workSecs = Calc.parseNumber(second)?.toInt() ?: 0
-            if (type == ExerciseType.TIMED && restAfter && workSecs > 0) {
-                scope.launch { dao.updateSet(build(false, weight, second)) }
-                thunk(context)
-                val upNext = followers.map { f -> f.id to (f.seconds ?: targetPlaceholder(f.target).toDoubleOrNull()?.toInt() ?: workSecs) }
-                    .filter { it.second > 0 }
-                RestTimer.startWork(context, workSecs, set.id, exercise.restSeconds, upNext)
-                return
-            }
-            scope.launch { dao.updateSet(build(true, weight, second).copy(completedAt = System.currentTimeMillis())) }
-            thunk(context)
-            // Mid-superset: straight on to the partner exercise; the rest comes after the round.
-            if (restAfter) RestTimer.start(context, exercise.restSeconds, set.id) else onTicked(set)
-        }
-    }
-
-    var menu by remember { mutableStateOf(false) }
-    var rpeMenu by remember { mutableStateOf(false) }
-    if (rpeMenu) RpeDialog(set.rpe, onDismiss = { rpeMenu = false }) { v ->
-        rpeMenu = false
-        scope.launch { dao.updateSet(set.copy(rpe = v)) }
-    }
-    val done = set.completed
-    val isPr = done && !set.isWarmup && prBest > 0 && setScore(type, set) > prBest
-    // Ticking fills the row with bronze from left to right; a new best gets one soft shimmer.
-    val fill = remember(set.id) { Animatable(if (done) 1f else 0f) }
-    LaunchedEffect(done) { if (done) fill.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) else fill.snapTo(0f) }
-    val wasPr = remember(set.id) { isPr }
-    val shimmer = remember(set.id) { Animatable(0f) }
-    LaunchedEffect(isPr) { if (isPr && !wasPr) { shimmer.snapTo(0f); shimmer.animateTo(1f, tween(1_100, easing = FastOutSlowInEasing)) } }
-    val primary = MaterialTheme.colorScheme.primary
-    Column {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .drawBehind {
-                val r = CornerRadius(14.dp.toPx())
-                if (fill.value > 0f) drawRoundRect(primary.copy(alpha = 0.18f), size = Size(size.width * fill.value, size.height), cornerRadius = r)
-                val v = shimmer.value
-                if (v > 0f && v < 1f) {
-                    val band = size.width * 0.35f
-                    val x = -band + (size.width + band) * v
-                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, primary.copy(alpha = 0.45f), Color.Transparent), startX = x, endX = x + band))
-                }
-            }
-            .then(if (isNext) Modifier.border(1.5.dp, primary, RoundedCornerShape(14.dp)) else Modifier)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(SetCol)) {
-            Column(
-                Modifier.fillMaxWidth().clickable { menu = true }.padding(vertical = if (set.rpe != null) 4.dp else 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    label,
-                    textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.Bold,
-                    color = if (set.isWarmup) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-                )
-                set.rpe?.let {
-                    Text("@${Calc.fmt(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                listOf(SetKind.NORMAL to "Normal set", SetKind.WARMUP to "Warm-up", SetKind.DROP to "Drop set", SetKind.FAILURE to "To failure").forEach { (k, name) ->
-                    DropdownMenuItem(text = { Text(name) }, onClick = { menu = false; scope.launch { dao.updateSet(set.copy(kind = k)) } })
-                }
-                if (!set.isWarmup) {
-                    DropdownMenuItem(
-                        text = { Text(if (set.rpe == null) "Set effort (RPE)…" else "Effort: RPE ${Calc.fmt(set.rpe)}…") },
-                        onClick = { menu = false; rpeMenu = true },
-                    )
-                }
-                DropdownMenuItem(text = { Text("Delete set") }, onClick = { menu = false; scope.launch { dao.deleteSet(set) } })
-            }
-        }
-        // Previous: tap to copy last session's numbers into this set.
-        val copyPrev = if (prev != null) Modifier.clickable {
-            weight = Calc.fmt(prev.weightKg)
-            second = secondOf(prev).orEmpty()
-            save(weight, second)
-        } else Modifier
-        if (isPr) {
-            Text(
-                "🏆 PR",
-                Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.tertiary,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-        } else {
-            // Beat last time's set: a small bronze ▲.
-            val beat = done && prev != null && !set.isWarmup && setScore(type, set) > setScore(type, prev) + 1e-9
-            Row(Modifier.weight(1f).then(copyPrev).padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Last time's set, else the short target ("8-10/side"; the load is in the kg box and the header).
-                val shortTarget = set.target.substringBefore(" · ").trim()
-                Text(
-                    prev?.let { describeSet(type, it) } ?: if (shortTarget.isNotEmpty()) shortTarget else "—",
-                    Modifier.weight(1f, fill = false),
-                    style = if (prev == null && shortTarget.length > 6) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (beat) Text(" ▲", style = MaterialTheme.typography.bodyMedium, color = primary, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        SetInput(weight, { weight = it; save(it, second) }, weightHint, KgCol, decimal = true, imeAction = ImeAction.Next, done = done)
-        Spacer(Modifier.width(ColGap))
-        SetInput(second, { second = it; save(weight, it) }, secondHint, SecondCol, decimal = type == ExerciseType.LOAD_DISTANCE, imeAction = ImeAction.Done, done = done)
-        Spacer(Modifier.width(ColGap))
-        Box(
-            Modifier
-                .size(CheckCol, 48.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
-                .clickable { toggle() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "✓",
-                style = MaterialTheme.typography.titleLarge,
-                color = if (done) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-    // A new best on a lifted set: say what moved, in one line.
-    if (isPr && type == ExerciseType.WEIGHT_REPS) {
-        Text(
-            "est. 1RM ${Calc.fmt(halfKg(prBest))} → ${Calc.fmt(halfKg(setScore(type, set)))} kg",
-            Modifier.padding(start = SetCol + 4.dp, bottom = 2.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = primary,
-        )
-    }
-    }
-}
-
-/** One firm buzz when a set is ticked, like a hammer landing. */
-private fun thunk(context: android.content.Context) {
-    runCatching {
-        val v: android.os.Vibrator = if (android.os.Build.VERSION.SDK_INT >= 31) {
-            context.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as android.os.Vibrator
-        }
-        v.vibrate(
-            if (android.os.Build.VERSION.SDK_INT >= 29) android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_HEAVY_CLICK)
-            else android.os.VibrationEffect.createOneShot(35, 255),
-        )
-    }
-}
-
 /** A finished exercise, folded to one line: what you did and how it compares with last time. */
 @Composable
 private fun FoldedExercise(exercise: Exercise, sets: List<WorkoutSet>, previous: List<WorkoutSet>, onOpen: () -> Unit) {
@@ -897,23 +621,6 @@ private fun FoldedExercise(exercise: Exercise, sets: List<WorkoutSet>, previous:
     }
 }
 
-/** The screen edge glows bronze for a moment when rest runs out. */
-@Composable
-private fun BuzzerGlow(finished: RestTimer.Finished?) {
-    val a = remember { Animatable(0f) }
-    LaunchedEffect(finished?.at) {
-        val f = finished ?: return@LaunchedEffect
-        if (System.currentTimeMillis() - f.at > 2_000) return@LaunchedEffect
-        a.snapTo(1f)
-        a.animateTo(0f, tween(1_300, easing = FastOutSlowInEasing))
-    }
-    val primary = MaterialTheme.colorScheme.primary
-    if (a.value > 0f) Canvas(Modifier.fillMaxSize()) {
-        drawRect(primary.copy(alpha = 0.9f * a.value), style = Stroke(4.dp.toPx()))
-        drawRect(primary.copy(alpha = 0.25f * a.value), style = Stroke(28.dp.toPx()))
-    }
-}
-
 /**
  * Lets the UI test switch off list-item move animations: they start inside a layout pass, which
  * the Compose test clock can't handle (issuetracker.google.com/issues/325299275). Always on in the app.
@@ -928,378 +635,4 @@ object Motion {
 
     fun screenOpened() { openedAt = android.os.SystemClock.uptimeMillis(); risen = 0 }
     fun justOpened(windowMs: Long = 900): Boolean = animateLists && android.os.SystemClock.uptimeMillis() - openedAt < windowMs
-}
-
-private val RpeValues = listOf(6.0, 7.0, 8.0, 9.0, 10.0)
-
-/** Slim, optional effort row under a just-ticked set: one tap, or ignore it. */
-@Composable
-private fun RpePrompt(set: WorkoutSet) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, top = 2.dp, bottom = 2.dp).testTag("rpePrompt"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("How hard?", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("10 = nothing left · 8 = 2 reps left", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
-        }
-        RpeValues.forEach { v ->
-            Box(
-                Modifier.padding(start = 4.dp).size(36.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
-                    .clickable { Graph.scope.launch { Graph.dao.updateSet(set.copy(rpe = v)) } },
-                contentAlignment = Alignment.Center,
-            ) { Text(Calc.fmt(v), style = MaterialTheme.typography.labelLarge) }
-        }
-    }
-}
-
-@Composable
-private fun RpeDialog(current: Double?, onDismiss: () -> Unit, onPick: (Double?) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Effort (RPE)") },
-        text = {
-            Column {
-                Muted("How many more reps could you have done? 10 = none, 9 = one, 8 = two, 7 = three, 6 = four or more.")
-                Gap(8)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(6.0, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0).forEach { v ->
-                        FilterChip(selected = v == current, onClick = { onPick(v) }, label = { Text(Calc.fmt(v)) })
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        dismissButton = { if (current != null) TextButton(onClick = { onPick(null) }) { Text("Clear") } },
-    )
-}
-
-/** Compact filled number box (like Strong's), with the previous value as a grey placeholder. */
-@Composable
-private fun SetInput(
-    value: String,
-    onChange: (String) -> Unit,
-    placeholder: String,
-    width: Dp,
-    decimal: Boolean,
-    imeAction: ImeAction,
-    done: Boolean,
-) {
-    // Big and light, readable at arm's length.
-    val textStyle = MaterialTheme.typography.headlineSmall.copy(
-        color = MaterialTheme.colorScheme.onSurface,
-        textAlign = TextAlign.Center,
-        fontWeight = FontWeight.Light,
-    )
-    val boxColor = if (done) MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainerHighest
-    val hintColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-    BasicTextField(
-        value = value,
-        onValueChange = { v -> onChange(v.filter { it.isDigit() || it == '.' || it == ',' || it == '-' }) },
-        singleLine = true,
-        textStyle = textStyle,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number, imeAction = imeAction),
-        modifier = Modifier.width(width).height(48.dp),
-        decorationBox = { inner ->
-            Box(Modifier.fillMaxSize().background(boxColor, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = textStyle.copy(color = hintColor))
-                inner()
-            }
-        },
-    )
-}
-
-/**
- * Between sets. Planned: a slim "1:30" pill. After the set above is ticked: a shot clock, with big
- * numbers, a draining bar and what's next; the last five seconds count in bronze. When it runs out,
- * the buzzer: a bronze "TIME" flash (with the horn and a long buzz from the timer service).
- */
-@Composable
-private fun RestDivider(
-    exercise: Exercise,
-    set: WorkoutSet,
-    rest: RestTimer.State?,
-    finished: RestTimer.Finished?,
-    now: Long,
-    nextLabel: String?,
-    onActiveClick: () -> Unit,
-    onPlannedClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val activeRest = rest?.takeIf { it.setId == set.id }
-    val justBuzzed = finished?.takeIf { it.setId == set.id && now - it.at < 2_000 }
-    when {
-        activeRest != null -> ShotClock(activeRest, now, nextLabel, onActiveClick)
-        justBuzzed != null -> BuzzerFlash(justBuzzed, now, nextLabel)
-        else -> Box(
-            Modifier.fillMaxWidth().height(30.dp).clickable { onPlannedClick() },
-            contentAlignment = Alignment.Center,
-        ) {
-            val track = MaterialTheme.colorScheme.outlineVariant
-            Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-                drawLine(track, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 2f, cap = StrokeCap.Round)
-            }
-            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Text(
-                    fmtClock(exercise.restSeconds.toLong()),
-                    Modifier.padding(horizontal = 10.dp, vertical = 1.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (set.completed) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen: () -> Unit) {
-    val context = LocalContext.current
-    // Smooth ticking on the phone; in tests the screen's own 4-a-second clock is enough.
-    var frameNow by remember { mutableLongStateOf(now) }
-    if (Motion.animateLists) LaunchedEffect(r.endAt) { while (true) { withFrameMillis { }; frameNow = System.currentTimeMillis() } }
-    val t = maxOf(now, frameNow)
-    val remainingMs = (r.endAt - t).coerceAtLeast(0)
-    val fraction = (remainingMs / (r.totalSeconds * 1000f)).coerceIn(0f, 1f)
-    val secs = (remainingMs + 999) / 1000
-    val hot = secs in 1..5
-    // Each of the last five seconds lands with a small pulse, like a shot clock running out.
-    val withinSecond = (remainingMs % 1000) / 1000f
-    val pulse = if (hot) 1f + 0.12f * withinSecond * withinSecond else 1f
-    val primary = MaterialTheme.colorScheme.primary
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            .clip(shape).background(Color(0xFF141413)).border(1.dp, primary.copy(alpha = 0.25f), shape)
-            .clickable { onOpen() }
-            .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (r.work) "Go" else "Rest", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                color = if (r.work) primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = if (r.work) FontWeight.SemiBold else null,
-            )
-            if (!r.work) listOf("−15 s" to -15, "+30 s" to 30).forEach { (label, d) ->
-                TextButton(onClick = { RestTimer.adjust(context, d) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(label, style = MaterialTheme.typography.labelMedium) }
-            }
-            TextButton(onClick = { RestTimer.skip(context) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Text(if (r.work) "Done" else "Skip rest", style = MaterialTheme.typography.labelMedium)
-            }
-            if (r.work || r.upNext.isNotEmpty()) {
-                TextButton(onClick = { RestTimer.stop(context) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Stop", style = MaterialTheme.typography.labelMedium) }
-            }
-        }
-        Text(
-            fmtClock(secs),
-            Modifier.align(Alignment.CenterHorizontally).graphicsLayer { scaleX = pulse; scaleY = pulse }.testTag("shotClock"),
-            style = MaterialTheme.typography.displayMedium,
-            color = if (hot) primary else MaterialTheme.colorScheme.onSurface,
-        )
-        Box(Modifier.padding(end = 10.dp, top = 6.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(primary))
-        }
-        (if (r.work) (if (r.restSeconds > 0) "Then rest ${fmtClock(r.restSeconds.toLong())}" else null) else nextLabel)?.let {
-            Gap(8)
-            Text(if (r.work) it else "Next: $it", Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/** The buzzer: a bronze card that says it's time, then fades. */
-@Composable
-private fun BuzzerFlash(f: RestTimer.Finished, now: Long, nextLabel: String?) {
-    // Timed off the real clock: full for 1.1 s, then fades over 0.4 s.
-    var frameNow by remember { mutableLongStateOf(now) }
-    if (Motion.animateLists) LaunchedEffect(f.at) { while (true) { withFrameMillis { }; frameNow = System.currentTimeMillis() } }
-    val age = maxOf(now, frameNow) - f.at
-    if (age >= 1_500) return
-    val alpha = if (age < 1_100) 1f else 1f - (age - 1_100) / 400f
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).graphicsLayer { this.alpha = alpha }
-            .clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primary).padding(vertical = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("TIME", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = onPrimary, letterSpacing = 4.sp)
-        nextLabel?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = onPrimary) }
-    }
-}
-
-private val restPresets = listOf(30, 45, 60, 90, 120, 150, 180, 240, 300)
-
-/** Big rest timer: ring countdown with −15 / +15 / Skip, or presets to start one by hand. */
-@Composable
-fun RestTimerDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val rest by RestTimer.state.collectAsState()
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(100) } }
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val gold = MaterialTheme.colorScheme.primary
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (rest?.work == true) "Work" else "Rest timer", style = MaterialTheme.typography.titleLarge)
-                Gap(16)
-                val r = rest
-                if (r != null) {
-                    val remainingMs = (r.endAt - now).coerceAtLeast(0)
-                    val fraction = (remainingMs / (r.totalSeconds * 1000f)).coerceIn(0f, 1f)
-                    Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val stroke = 16.dp.toPx()
-                            val inset = stroke / 2
-                            val arcSize = Size(size.width - stroke, size.height - stroke)
-                            drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                            drawArc(gold, -90f, 360f * fraction, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(fmtClock((remainingMs + 999) / 1000), style = MaterialTheme.typography.displayMedium)
-                            Muted("of ${fmtClock(r.totalSeconds.toLong())}")
-                        }
-                    }
-                    Gap(20)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FilledTonalButton(onClick = { RestTimer.adjust(context, -15) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("−15s") }
-                        FilledTonalButton(onClick = { RestTimer.adjust(context, 15) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("+15s") }
-                    }
-                    Gap(12)
-                    BigButton(if (r.work) "Done" else "Skip", onClick = { RestTimer.skip(context); if (RestTimer.state.value == null) onDismiss() })
-                } else {
-                    Muted("No rest running. Start one:")
-                    Gap(12)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        restPresets.forEach { s ->
-                            OutlinedButton(onClick = { RestTimer.start(context, s, null) }) { Text(fmtClock(s.toLong())) }
-                        }
-                    }
-                }
-                Gap(16)
-                // The buzzer: arena horn (default), a beep, or just the buzz.
-                var sound by remember { mutableStateOf(RestTimer.sound) }
-                Muted("When rest ends")
-                Gap(6)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RestTimer.Sound.entries.forEach { snd ->
-                        FilterChip(
-                            selected = sound == snd,
-                            onClick = {
-                                sound = snd
-                                RestTimer.sound = snd
-                                Graph.scope.launch { Graph.dao.putSetting(com.muir.bear.data.Setting(com.muir.bear.data.Settings.REST_SOUND, snd.id)) }
-                                if (snd == RestTimer.Sound.HORN) com.muir.bear.timer.Buzzer.horn(context)
-                            },
-                            label = { Text(snd.label) },
-                        )
-                    }
-                }
-                Gap(8)
-                TextButton(onClick = onDismiss) { Text("Close") }
-            }
-        }
-    }
-}
-
-/** Choose the rest time after each set of an exercise (saved on the exercise). */
-@Composable
-private fun RestPickerDialog(exercise: Exercise, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Rest after each set") },
-        text = {
-            Column {
-                Muted(exercise.name)
-                Gap(12)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf(0) + restPresets).forEach { s ->
-                        val label = if (s == 0) "Off" else fmtClock(s.toLong())
-                        val pick: () -> Unit = {
-                            Graph.scope.launch { Graph.dao.updateExercise(exercise.copy(restSeconds = s)) }
-                            onDismiss()
-                        }
-                        if (exercise.restSeconds == s) Button(onClick = pick) { Text(label) } else OutlinedButton(onClick = pick) { Text(label) }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-    )
-}
-
-@Composable
-private fun FinishDialog(unfinished: Int, onDismiss: () -> Unit, onFinish: (Int?, String) -> Unit) {
-    var rpe by remember { mutableStateOf<Int?>(null) }
-    var notes by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Finish workout") },
-        text = {
-            Column {
-                if (unfinished > 0) {
-                    Text("$unfinished unticked set(s) will be removed.", color = MaterialTheme.colorScheme.error)
-                    Gap(8)
-                }
-                Text("Session RPE (how hard was it overall?)")
-                Gap(4)
-                RatingRow(rpe, { rpe = it }, 1..5)
-                Gap(4)
-                RatingRow(rpe, { rpe = it }, 6..10)
-                Gap(8)
-                TextInput(notes, { notes = it }, "Notes (optional)", singleLine = false)
-            }
-        },
-        confirmButton = { TextButton(onClick = { onFinish(rpe, notes) }) { Text("Finish") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Keep going") } },
-    )
-}
-
-/** Swap dialog: alternatives first, then everything else. */
-@Composable
-private fun SwapDialog(exerciseId: Long, onDismiss: () -> Unit, onPick: (Exercise) -> Unit) {
-    var alts by remember { mutableStateOf<List<Exercise>>(emptyList()) }
-    LaunchedEffect(exerciseId) { alts = Graph.dao.alternatives(exerciseId) }
-    ExercisePickerDialog(title = "Swap for…", onDismiss = onDismiss, onPick = onPick, pinned = alts)
-}
-
-/** Searchable list of exercises. [pinned] are shown first under "Suggested". */
-@Composable
-fun ExercisePickerDialog(
-    title: String,
-    onDismiss: () -> Unit,
-    onPick: (Exercise) -> Unit,
-    pinned: List<Exercise> = emptyList(),
-) {
-    val all by Graph.dao.exercises().collectAsState(initial = emptyList())
-    var query by remember { mutableStateOf("") }
-    val filtered = all.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                TextInput(query, { query = it }, "Search")
-                Gap(8)
-                LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    if (pinned.isNotEmpty() && query.isBlank()) {
-                        item { Text("Suggested", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-                        items(pinned, key = { "p" + it.id }) { e -> PickRow(e, onPick) }
-                        item { HorizontalDivider(Modifier.padding(vertical = 6.dp)) }
-                    }
-                    items(filtered, key = { it.id }) { e -> PickRow(e, onPick) }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun PickRow(e: Exercise, onPick: (Exercise) -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable { onPick(e) }.padding(vertical = 10.dp)) {
-        Text(e.name, style = MaterialTheme.typography.bodyLarge)
-        Muted(ExerciseType.label(e.type))
-    }
 }
