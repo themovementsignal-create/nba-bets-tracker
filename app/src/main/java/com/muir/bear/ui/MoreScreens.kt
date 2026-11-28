@@ -68,7 +68,7 @@ fun MoreScreen(nav: Nav) {
                 "Logs",
                 listOf(
                     "Morning check-in" to Screen.CheckIn, "Morning HRV" to Screen.Hrv, "Sleep" to Screen.Sleep, "Bodyweight" to Screen.Bodyweight,
-                    "Protein" to Screen.Protein, "Supplements" to Screen.Supplements, "Sauna" to Screen.Sauna,
+                    "Fuel" to Screen.Fuel, "Protein" to Screen.Protein, "Supplements" to Screen.Supplements, "Sauna" to Screen.Sauna,
                     "NEAT · treadmill" to Screen.Neat, "Conditioning" to Screen.Activity,
                     "Niggles" to Screen.Niggle, "Gear" to Screen.Gear,
                 ),
@@ -217,6 +217,12 @@ fun SettingsScreen(nav: Nav) {
         item { SettingField("Sleep need (hours a night)", Settings.SLEEP_NEED, "8") }
         item { SettingField("Review program every (weeks)", Settings.PROGRAM_REVIEW_WEEKS, ProgramReview.DEFAULT_WEEKS.toString()) }
         item { ProgramBlockRow() }
+        item {
+            TextButton(onClick = { nav.go(Screen.FuelSettings) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Fuel: rules, snack prompt, phase", Modifier.weight(1f))
+                Text("›")
+            }
+        }
         item { Muted("Units are fixed: kg, km/m, °C.") }
     }
 }

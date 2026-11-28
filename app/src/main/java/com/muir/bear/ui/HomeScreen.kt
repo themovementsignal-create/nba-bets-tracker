@@ -178,6 +178,7 @@ fun HomeScreen(nav: Nav) {
     // Your Today layout (order, on/off), chips and key lifts, from Edit Today.
     val layout = Dashboard.parse(dao.settingFlow(Settings.DASH_LAYOUT).collectAsState(initial = null).value)
     val ticks = Dashboard.parseTicks(dao.settingFlow(Settings.DASH_TICKS).collectAsState(initial = null).value)
+    val fuelToday = rememberFuelToday()
     val liftsSetting = dao.settingFlow(Settings.DASH_LIFTS).collectAsState(initial = null).value
     val templates by dao.templates().collectAsState(initial = emptyList())
 
@@ -233,7 +234,7 @@ fun HomeScreen(nav: Nav) {
             val week = sport.count { it.startedAt.toLocalDate().toEpochDay() >= weekStart }
             Tile(
                 "Conditioning", Screen.Activity, value = week.toDouble(), unit = if (week == 1) "session this week" else "sessions this week",
-                footLeft = sport.firstOrNull()?.let { "${activityTitle(it).removePrefix("Conditioning · ")} · ${fmtDate(it.startedAt)}" } ?: "None yet",
+                footLeft = sport.firstOrNull()?.let { "${activityTitle(it).removePrefix("Conditioning · ")}${if (it.floors > 0) " · ${it.floors} floors" else ""} · ${fmtDate(it.startedAt)}" } ?: "None yet",
                 done = sport.firstOrNull()?.startedAt?.toLocalDate() == todayDate,
             )
         }
@@ -347,6 +348,9 @@ fun HomeScreen(nav: Nav) {
                                 Dashboard.Tick.SUPPLEMENTS -> TickChip("Supplements", "${suppLog.size}/${supplements.size}", supplements.isNotEmpty() && suppLog.size >= supplements.size) { nav.go(Screen.Supplements) }
                                 Dashboard.Tick.SAUNA -> TickChip("Sauna", null, saunas.firstOrNull()?.at?.toLocalDate() == todayDate) { nav.go(Screen.Sauna) }
                                 Dashboard.Tick.PROTEIN -> TickChip("Protein", "$todayProtein/$proteinMin g", todayProtein >= proteinMin) { nav.go(Screen.Protein) }
+                                Dashboard.Tick.FUEL -> fuelToday?.let { d ->
+                                    TickChip("Fuel", "${d.hit}/${d.applicable}", d.goalMet) { nav.go(Screen.Fuel) }
+                                }
                             }
                         }
                     }

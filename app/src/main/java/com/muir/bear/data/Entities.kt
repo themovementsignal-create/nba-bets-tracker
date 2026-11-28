@@ -17,14 +17,17 @@ object ExerciseType {
     const val TIMED = "TIMED"
     /** Load × distance (sled push, carries). */
     const val LOAD_DISTANCE = "LOAD_DISTANCE"
+    /** Stairmaster in a workout: minutes (kept in `seconds`) × floors (kept in `reps`). */
+    const val FLOORS = "FLOORS"
 
-    val all = listOf(WEIGHT_REPS, BODYWEIGHT, TIMED, LOAD_DISTANCE)
+    val all = listOf(WEIGHT_REPS, BODYWEIGHT, TIMED, LOAD_DISTANCE, FLOORS)
 
     fun label(type: String) = when (type) {
         WEIGHT_REPS -> "Weight × reps"
         BODYWEIGHT -> "Bodyweight ± load"
         TIMED -> "Timed hold"
         LOAD_DISTANCE -> "Load × distance"
+        FLOORS -> "Minutes × floors"
         else -> type
     }
 }
@@ -163,11 +166,13 @@ data class Activity(
     @ColumnInfo(defaultValue = "") val kind: String = "",
     /** NEAT walks: estimated steps the phone didn't count, added to that day's steps. (v6) */
     @ColumnInfo(defaultValue = "0") val steps: Int = 0,
+    /** Stairmaster: floors climbed, read off the console; 0 = not logged. (v7) */
+    @ColumnInfo(defaultValue = "0") val floors: Int = 0,
 )
 
 /** Conditioning options shown in the dropdown. */
 object ConditioningKind {
-    val all = listOf("Rower", "Bike", "Sled", "Circuit", "Run", "Other")
+    val all = listOf("Rower", "Bike", "Stairmaster", "Sled", "Circuit", "Run", "Other")
 }
 
 @Entity(tableName = "sauna", indices = [Index("at")])

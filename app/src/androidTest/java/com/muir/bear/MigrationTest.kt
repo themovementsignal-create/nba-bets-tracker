@@ -162,4 +162,41 @@ class MigrationTest {
             assertEquals(6500, dao.stepsOn(20000)?.steps)
         }
     }
+
+    @Test
+    fun upgradeFromV6KeepsData() {
+        val name = "migration-test-v6.db"
+        createOld(name, 6) { db ->
+            db.execSQL("INSERT INTO activity (id, type, startedAt, durationMin, rpe, notes, kind, steps) VALUES (1, 'CONDITIONING', 1000, 20, 7, '', 'Rower', 0)")
+            db.execSQL("INSERT INTO activity (id, type, startedAt, durationMin, rpe, notes, kind, steps) VALUES (2, 'NEAT', 2000, 45, NULL, '', '', 3200)")
+        }
+        openCurrent(name) { db ->
+            val all = db.dao().allActivities().sortedBy { it.id }
+            assertEquals(2, all.size)
+            assertEquals("Rower", all[0].kind)
+            assertEquals(7, all[0].rpe)
+            assertEquals(0, all[0].floors)
+            assertEquals(3200, all[1].steps)
+            assertEquals(0, all[1].floors)
+        }
+    }
+
+    @Test
+    fun upgradeFromV7KeepsDataAndAddsFuel() {
+        val name = "migration-test-v7.db"
+        createOld(name, 7) { db ->
+            db.execSQL("INSERT INTO activity (id, type, startedAt, durationMin, rpe, notes, kind, steps, floors) VALUES (1, 'CONDITIONING', 1000, 20, 7, '', 'Stairmaster', 0, 120)")
+        }
+        openCurrent(name) { db ->
+            val dao = db.dao()
+            assertEquals(120, dao.allActivities().single().floors)
+            // The new Fuel tables exist and start empty (defaults are seeded by the app, not the migration).
+            assertEquals(0, dao.allFuelRules().size)
+            assertEquals(0, dao.allFoodItems().size)
+            dao.insertFoodItem(com.muir.bear.data.FoodItem(name = "Biltong", portion = "50 g", category = "SAVOURY"))
+            dao.putFuelCheck(com.muir.bear.data.FuelCheck("2026-11-21", "fruit_two", 2, "MANUAL"))
+            assertEquals(2, dao.fuelCheck("2026-11-21", "fruit_two")?.value)
+            assertEquals("Biltong", dao.allFoodItems().single().name)
+        }
+    }
 }

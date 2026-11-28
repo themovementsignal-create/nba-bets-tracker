@@ -55,7 +55,7 @@ object Actions {
         wid
     }
 
-    suspend fun addExercise(workoutId: Long, exercise: Exercise, sets: Int = 3) {
+    suspend fun addExercise(workoutId: Long, exercise: Exercise, sets: Int = if (exercise.type == ExerciseType.FLOORS) 1 else 3) {
         val existing = dao.sets(workoutId)
         val order = (existing.maxOfOrNull { it.exerciseOrder } ?: -1) + 1
         dao.insertSets((0 until sets).map { WorkoutSet(workoutId = workoutId, exerciseId = exercise.id, exerciseOrder = order, setIndex = it) })
@@ -124,6 +124,8 @@ object Actions {
             dao.updateWorkout(w.copy(endedAt = now, rpe = rpe, notes = notes))
             recordGearUsage(SessionType.STRENGTH, workoutId, now)
         }
+        // Fuel: "Shake after training" ticks itself (unless you've set it by hand today).
+        com.muir.bear.fuel.FuelStore.onWorkoutFinished()
     }
 
     suspend fun discardWorkout(workoutId: Long) = deleteWorkout(workoutId)
@@ -160,6 +162,7 @@ fun describeSet(type: String, s: WorkoutSet): String {
             if (w != null && w != 0.0) append(" @ ${Calc.fmt(w)} kg")
         }
         ExerciseType.LOAD_DISTANCE -> "${Calc.fmt(w ?: 0.0)} kg × ${Calc.fmt(s.distanceM ?: 0.0)} m"
+        ExerciseType.FLOORS -> "${Calc.fmt((s.seconds ?: 0) / 60.0)} min · ${s.reps ?: 0} floors"
         ExerciseType.BODYWEIGHT -> {
             val load = when {
                 w == null || w == 0.0 -> "BW"

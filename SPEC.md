@@ -39,7 +39,7 @@ Kotlin, Jetpack Compose, Material 3, Room (SQLite), Health Connect (Phase 3). Mi
 ## Phase 2: Extras
 - [x] Sauna log: rounds, minutes, °C, cold contrast; prefilled with 3 rounds × 12–15 min at 80–100°C
 - [x] NEAT: treadmill timer plus manual entry; weekly target of 3–4 sessions × 60 min
-- [x] Conditioning: what you did (Rower, Bike, Sled, Circuit, Run, Other) + duration + session RPE (1–10)
+- [x] Conditioning: what you did (Rower, Bike, Stairmaster, Sled, Circuit, Run, Other) + duration + session RPE (1–10). Stairmaster also logs floors climbed (about-steps, metres up, floors/min, weekly floors and best session; database v7), and is an exercise you can add to a workout (minutes × floors)
 - [x] Gear tracker: shoes, shirts, shorts and so on; default gear per session type; wear counted by sessions and age; replacement nudges at a set lifespan
 - [x] Sleep: tap at bed and wake, rate quality 1–5
 - [ ] Sleep tracking like Sleep Cycle: phone on the mattress, movement-based sleep stages, on-device YAMNet snore detection, smart alarm in a wake window, nightly score
@@ -52,6 +52,7 @@ Kotlin, Jetpack Compose, Material 3, Room (SQLite), Health Connect (Phase 3). Mi
 - [x] Bodyweight log with 7-day average; target 98 kg
 - [x] Protein quick tally with presets; target 160–175 g/day
 - [x] Daily supplement checklist (editable list)
+- [ ] Fuel: six daily food rules on a Today card (fruit as a 0–2 stepper, chips ticked unless unticked, shake ticks itself after a workout and drops out on rest days), goal "5 of 6 most days", week view, editable snack list (favourite, reorder, archive), afternoon snack prompt with Log it / Something else / Skip today (weekday and weekend times), Settings → Fuel (rules, prompt, Maintenance/Cut phase). Not a calorie counter; items carry optional kcal and protein for later (database v8)
 - [ ] Supplement reminders: a daily time per supplement and a one-off "remind me in…" timer; the notification lists what's left, with Taken and In 30 min buttons
 
 ## Phase 3: Data and dashboard
