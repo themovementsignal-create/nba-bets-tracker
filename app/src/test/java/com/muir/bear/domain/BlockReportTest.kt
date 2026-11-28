@@ -1,5 +1,6 @@
 package com.muir.bear.domain
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,6 +62,18 @@ class BlockReportTest {
         val parsed = TemplateImport.parse(BlockReport.IMPORT_EXAMPLE)
         assertTrue(parsed.problems.toString(), parsed.problems.isEmpty())
         assertTrue(parsed.templates.single().items.map { it.exercise } == listOf("Back Squat", "Copenhagen Plank", "Assault Bike"))
+    }
+
+    @Test fun highlightsPickTheGainAndTheStall() {
+        fun bench(day: LocalDate, kg: Double) = BlockReport.Session(day, "Upper", 50, 7, "", listOf(
+            BlockReport.DoneExercise("Bench Press", TemplateImport.WEIGHT_REPS, listOf(BlockReport.DoneSet("$kg × 5", Calc.epley(kg, 5)))),
+        ))
+        val h = BlockReport.highlights(input().copy(sessions = input().sessions + listOf(bench(start, 80.0), bench(start.plusDays(7), 80.0), bench(start.plusDays(14), 77.5))))
+        assertEquals(5, h.sessions)
+        assertEquals(1.25, h.sessionsPerWeek, 1e-9)
+        assertEquals("Back Squat" to 10, h.bestGain)
+        assertEquals("Bench Press" to 3, h.stalled)
+        assertEquals(7.5, h.sleepHours!!, 1e-9)
     }
 
     @Test fun emptyPeriodStillReads() {

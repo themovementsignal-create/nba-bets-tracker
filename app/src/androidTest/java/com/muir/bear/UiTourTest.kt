@@ -395,9 +395,13 @@ class UiTourTest {
         }
         openFromMore("Training report", "report") {
             waitFor("Share report")
-            // The preview must hold the report itself, not an error.
+            waitFor("sessions a week")
+            shot("report-glance")
+            // The text itself, behind "Show report text": it must be the report, not an error.
+            scrollTo("Show report text ›")
+            tap("Show report text ›")
             compose.waitUntil(15_000) { compose.onAllNodes(hasText("# Bear training report", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-            scrollTo("Preview")
+            scrollTo("Hide report text")
             shot("report-preview")
         }
         openFromMore("Niggles", "niggles")

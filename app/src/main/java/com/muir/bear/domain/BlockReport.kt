@@ -242,6 +242,43 @@ object BlockReport {
         }
     }.trimEnd() + "\n"
 
+    /** What the report leads with on screen: the few numbers that matter when planning the next block. */
+    data class Highlights(
+        val weeks: Double,
+        val sessions: Int,
+        val sessionsPerWeek: Double,
+        /** Biggest first-to-last change in an exercise's best set (needs 2+ sessions). */
+        val bestGain: Pair<String, Int>?,
+        /** An exercise done 3+ times whose last best is no better than its first. */
+        val stalled: Pair<String, Int>?,
+        val sleepHours: Double?,
+    )
+
+    fun highlights(i: Input): Highlights {
+        val days = ChronoUnit.DAYS.between(i.start, i.end) + 1
+        val weeks = days / 7.0
+        val sessions = i.sessions.filter { it.day in i.start..i.end }.sortedBy { it.day }
+        // Best working-set score per session, per exercise, in date order.
+        val bests = linkedMapOf<String, MutableList<Double>>()
+        for (s in sessions) for (e in s.exercises) {
+            val b = e.sets.filter { !it.warmup }.maxOfOrNull { it.score }?.takeIf { it > 0 } ?: continue
+            bests.getOrPut(e.name) { mutableListOf() } += b
+        }
+        val change = bests.filterValues { it.size >= 2 }.mapValues { (_, v) -> ((v.last() - v.first()) / v.first() * 100).roundToInt() }
+        val gain = change.filterValues { it > 0 }.maxByOrNull { it.value }?.toPair()
+        val stalled = bests.filter { (n, v) -> v.size >= 3 && (change[n] ?: 0) <= 0 }
+            .maxByOrNull { it.value.size }?.let { it.key to it.value.size }
+        val sleep = i.sleepHours.filter { it.first in i.start..i.end }.map { it.second }
+        return Highlights(
+            weeks = weeks,
+            sessions = sessions.size,
+            sessionsPerWeek = if (weeks >= 1) sessions.size / weeks else sessions.size.toDouble(),
+            bestGain = gain,
+            stalled = stalled,
+            sleepHours = sleep.takeIf { it.isNotEmpty() }?.average(),
+        )
+    }
+
     /** The template format TemplateImport reads ("bear-program/1"), as a short example. */
     const val IMPORT_EXAMPLE = """{
   "format": "bear-program/1",

@@ -2,6 +2,9 @@
 
 package com.muir.bear.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.TextButton
 import com.muir.bear.data.Prefs
 import com.muir.bear.data.get
 import com.muir.bear.data.isWarmup
@@ -70,20 +73,25 @@ fun ReportScreen(nav: Nav) {
     // Period: 0 = this block, otherwise a number of weeks back from today.
     var weeks by remember { mutableStateOf(0) }
     var ask by remember { mutableStateOf(true) }
-    var text by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<Pair<String, BlockReport.Highlights?>?>(null) }
+    var showText by remember { mutableStateOf(false) }
     val end = LocalDate.now()
     val start = if (weeks == 0) block?.let { LocalDate.ofEpochDay(it.startDay) } ?: end.minusWeeks(6).plusDays(1) else end.minusWeeks(weeks.toLong()).plusDays(1)
     LaunchedEffect(start, ask) {
-        text = null
-        text = try {
-            withContext(Dispatchers.IO) { buildReport(start, end, ask) }
+        result = null
+        result = try {
+            withContext(Dispatchers.IO) {
+                val input = reportInput(start, end, ask)
+                BlockReport.build(input) to BlockReport.highlights(input)
+            }
         } catch (e: CancellationException) {
             // The period changed (e.g. the block start loaded) or the screen closed: a newer run takes over.
             throw e
         } catch (e: Exception) {
-            ErrorLog.log("REPORT", "Couldn't build the report", e); "Couldn't build the report: ${e.message}"
+            ErrorLog.log("REPORT", "Couldn't build the report", e); "Couldn't build the report: ${e.message}" to null
         }
     }
+    val text = result?.first
     val fileName = "bear-report-$start-to-$end.md"
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
         val t = text
@@ -96,21 +104,34 @@ fun ReportScreen(nav: Nav) {
 
     LogScaffold("Training report", nav) {
         item {
-            SectionCard("Period") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = weeks == 0, onClick = { weeks = 0 }, label = { Text(if (block != null) "This block" else "Last 6 weeks") })
-                    listOf(4, 6, 8, 12).forEach { w ->
-                        FilterChip(selected = weeks == w, onClick = { weeks = w }, label = { Text("$w weeks") })
-                    }
+            // One row of periods; the dates underneath say exactly what's included.
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val options = listOf(0 to (if (block != null) "Block" else "6 wk")) + listOf(4, 6, 8, 12).map { it to "$it wk" }
+                options.forEach { (w, label) ->
+                    FilterChip(selected = weeks == w, onClick = { weeks = w }, label = { Text(label, maxLines = 1) })
                 }
-                Muted("${fmtDay(start.toEpochDay())} – ${fmtDay(end.toEpochDay())}" + if (weeks == 0 && block != null) " · week ${block.weeksDone + 1} of this block" else "")
-                Gap(8)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Ask for the next block")
-                        Muted("Ends with a request to review the block and the template format Bear can import.")
+            }
+            Muted("${fmtDay(start.toEpochDay())} – ${fmtDay(end.toEpochDay())}" + if (weeks == 0 && block != null) " · week ${block.weeksDone + 1} of this block" else "")
+        }
+        item {
+            SectionCard("At a glance") {
+                val h = result?.second
+                if (result == null) Muted("Putting it together…")
+                else if (h == null) Muted(text.orEmpty())
+                else {
+                    Row {
+                        GlanceNumber("%.1f".format(h.sessionsPerWeek), "sessions a week", Modifier.weight(1f))
+                        GlanceNumber(
+                            h.bestGain?.let { "+${it.second}%" } ?: "–",
+                            h.bestGain?.first ?: "no gain to show yet",
+                            Modifier.weight(1f),
+                            accent = h.bestGain != null,
+                        )
                     }
-                    Switch(checked = ask, onCheckedChange = { ask = it })
+                    Gap(10)
+                    StatLine("Stalled", h.stalled?.let { "${it.first}, ${it.second} sessions" } ?: "Nothing")
+                    StatLine("Sleep", h.sleepHours?.let { "%.1f h a night".format(it) } ?: "Not logged")
+                    StatLine("Sessions", "${h.sessions} in ${"%.1f".format(h.weeks)} weeks")
                 }
             }
         }
@@ -137,21 +158,47 @@ fun ReportScreen(nav: Nav) {
                 BigButton("Save file…", enabled = t != null, secondary = true, modifier = Modifier.weight(1f), onClick = { save.launch(fileName) })
             }
             Gap(4)
-            Muted("Share it to the Claude app, or paste it into a chat, to review this block and build the next one.")
+            Muted("Share it to the Claude app to review this block and plan the next one.")
         }
         item {
-            SectionCard("Preview") {
-                val t = text
-                if (t == null) Muted("Putting it together…") else SelectionContainer {
-                    Text(t, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ask for the next block")
+                    Muted("Ends with a request to plan the next block, in a format Bear can import.")
+                }
+                Switch(checked = ask, onCheckedChange = { ask = it })
+            }
+        }
+        item {
+            TextButton(onClick = { showText = !showText }, enabled = text != null) {
+                Text(if (showText) "Hide report text" else "Show report text ›")
+            }
+            if (showText && text != null) {
+                SectionCard {
+                    SelectionContainer {
+                        Text(text, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp))
+                    }
                 }
             }
         }
     }
 }
 
-/** Gathers everything for [start]..[end] from the database and formats it. */
-suspend fun buildReport(start: LocalDate, end: LocalDate, askForNextBlock: Boolean): String {
+/** A big number with a small label under it. */
+@Composable
+private fun GlanceNumber(value: String, label: String, modifier: Modifier = Modifier, accent: Boolean = false) {
+    Column(modifier) {
+        Text(value, style = MaterialTheme.typography.headlineMedium, color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        Muted(label)
+    }
+}
+
+/** The report's text for [start]..[end]. */
+suspend fun buildReport(start: LocalDate, end: LocalDate, askForNextBlock: Boolean): String =
+    BlockReport.build(reportInput(start, end, askForNextBlock))
+
+/** Gathers everything for [start]..[end] from the database (shared by the text and the summary). */
+suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boolean): BlockReport.Input {
     val dao = Graph.dao
     val exercises = dao.allExercises().associateBy { it.id }
     val inRange = { day: LocalDate -> day in start..end }
@@ -215,8 +262,7 @@ suspend fun buildReport(start: LocalDate, end: LocalDate, askForNextBlock: Boole
         .map { it.wakeAt!!.toLocalDate() to (it.wakeAt - it.bedAt) / 3_600_000.0 }
     val proteins = dao.allProteins().groupBy { LocalDate.ofEpochDay(it.day) }.map { (d, l) -> d to l.sumOf { it.grams } }
 
-    return BlockReport.build(
-        BlockReport.Input(
+    return BlockReport.Input(
             start = start,
             end = end,
             plans = plans,
@@ -235,6 +281,5 @@ suspend fun buildReport(start: LocalDate, end: LocalDate, askForNextBlock: Boole
             proteinTarget = dao.get(Prefs.PROTEIN_MIN),
             sessionsPerMonthTarget = dao.get(Prefs.MONTHLY_SESSION_TARGET),
             askForNextBlock = askForNextBlock,
-        ),
     )
 }
