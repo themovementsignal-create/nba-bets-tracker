@@ -11,6 +11,14 @@
 
 Use this brief to guide every design decision.
 
+### Design details
+- Logo: the `BearWordmark` composable (`ui/BearWordmark.kt`): "BEAR" in Archivo Black capitals with the bronze anvil (`drawable/bear_anvil.xml`) as the full stop, 0.38 × font size wide, on the baseline.
+- Motto: "Durum patientia frango" (`BearMotto`): Cormorant Garamond italic, softened bronze, small and discreet (14sp), beneath the wordmark on the Home header and the About screen only.
+- Colours: background #121212, bronze accent #A8875A, text and wordmark #E9E3D7 (tokens in `ui/theme/Theme.kt`, window colours in `res/values/colors.xml`). Dark only; no purple.
+- Fonts (bundled in `res/font`, SIL OFL licences in `/licenses`): Archivo for the UI, Archivo Black for the wordmark, Cormorant Garamond italic for the motto.
+- Icon: adaptive icon (`res/mipmap-anydpi/ic_launcher.xml`), the bronze anvil centred on #121212 well inside the safe zone (`drawable/ic_launcher_foreground.xml`), plus a monochrome layer for themed icons.
+- Muscles worked: `domain/Muscles.kt` (hand-checked for seeded exercises) + `assets/exercise-muscles.json` (trimmed free-exercise-db, public domain) via `data/MuscleData.kt`.
+
 ## Principles
 - Strong-level simplicity: logging a set takes 1–2 taps, and extras never clutter the workout screen.
 - Built for the gym floor: big tap targets, one-handed use, dark theme by default, works offline.
