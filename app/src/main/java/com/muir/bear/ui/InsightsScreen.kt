@@ -92,7 +92,7 @@ fun InsightsScreen(nav: Nav) {
                     StatLine("Fitness (6-week trend)", last.fitness.roundToInt().toString(), MaterialTheme.colorScheme.primary)
                     StatLine("Fatigue (last week or so)", last.fatigue.roundToInt().toString())
                     StatLine("Form (fitness − fatigue)", last.form.roundToInt().toString())
-                    Muted("Load = session RPE × minutes. Fitness builds and fades slowly; fatigue rises and clears within days. Banister's model, as used by TrainingPeaks.")
+                    HowItWorks { Muted("Load = session RPE × minutes. Fitness builds and fades slowly; fatigue rises and clears within days. Banister's model, as used by TrainingPeaks.") }
                 }
             }
         }
@@ -137,7 +137,8 @@ fun InsightsScreen(nav: Nav) {
                             }
                         }
                         Gap(4)
-                        Muted("Working sets at RPE 7+ (or not rated). Main muscle = 1, also works = ½. Research suggests about 10–20 a week per muscle for growth; fewer still maintains strength. Bar full at 20.")
+                        Muted("About 10–20 hard sets a week per muscle builds it; fewer maintains.")
+                        HowItWorks { Muted("Hard sets are working sets at RPE 7+ (or not rated). Main muscle counts 1, a muscle that also works counts ½. The bar is full at 20.") }
                     }
                 }
             }
@@ -159,7 +160,7 @@ fun InsightsScreen(nav: Nav) {
                     s14?.bedSpreadMin?.let { StatLine("Bedtime varies by", "± ${it.roundToInt()} min") }
                     s14?.wakeSpreadMin?.let { StatLine("Wake time varies by", "± ${it.roundToInt()} min") }
                     Gap(4)
-                    Muted("Debt = hours short of your need, summed over the week. Regular bed and wake times (within about ±30 min) support recovery as much as total hours. Set your need in Targets & settings.")
+                    HowItWorks { Muted("Debt is the hours short of your need, summed over the week. Regular bed and wake times (within about ±30 min) help recovery as much as total hours. Set your need in Targets & settings.") }
                 }
             }
         }

@@ -110,7 +110,8 @@ fun NeatScreen(nav: Nav) {
                             dao.putSetting(Setting(Settings.NEAT_TIMER_STEPS0, (dao.stepsOn(today())?.steps ?: 0).toString()))
                         }
                     })
-                    Muted("The timer keeps running even if you close the app. When you stop, the steps your phone didn't count (e.g. on the treadmill console) are estimated and added to today.")
+                    Muted("Keeps running if you close the app.")
+                    HowItWorks { Muted("When you stop, the steps your phone didn't count (on the treadmill console, for example) are estimated from your pace and added to today.") }
                 }
             }
         }

@@ -31,7 +31,10 @@ fun VenuesScreen(nav: Nav) {
     var newName by remember { mutableStateOf("") }
 
     LogScaffold("Gyms & travel mode", nav) {
-        item { Muted("Pick where you're training on the Train tab. When a template exercise needs equipment the gym doesn't have, the first suitable alternative is used instead. Mark a gym as travel to label those workouts.") }
+        item {
+            Muted("Pick where you're training on the Train tab.")
+            HowItWorks { Muted("When a template exercise needs equipment the gym doesn't have, its first suitable alternative is used instead. Mark a gym as travel to label those workouts.") }
+        }
         venues.forEach { v ->
             item(key = v.id) {
                 SectionCard(v.name + if (v.id.toString() == activeId) " (active)" else "") {

@@ -2,6 +2,10 @@
 
 package com.muir.bear.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -99,6 +103,19 @@ fun AppTopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable 
         navigationIcon = { if (onBack != null) BackButton(onBack) },
         actions = actions,
     )
+}
+
+/**
+ * One plain sentence on screen, the manual one tap away: a "How it works ›" link that opens the
+ * detail in place. Keeps screens reading like tools rather than instructions.
+ */
+@Composable
+fun HowItWorks(label: String = "How it works", content: @Composable () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = !open }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+        Text(if (open) "Hide" else "$label ›")
+    }
+    if (open) content()
 }
 
 /** The one back control: a chevron with a 48 dp target, used by every screen's top bar. */
