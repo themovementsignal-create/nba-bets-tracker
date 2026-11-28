@@ -506,7 +506,15 @@ class UiTourTest {
         waitFor("New exercise")
         shot("new-exercise-dialog")
         tapInDialog("Add")
-        compose.waitUntil(15_000) { compose.onAllNodesWithText("SEC").fetchSemanticsNodes().size >= 2 }
+        // Wait for it to be saved and added to this workout (the list item may be off screen).
+        compose.waitUntil(15_000) {
+            kotlinx.coroutines.runBlocking {
+                val dao = com.muir.bear.Graph.dao
+                val e = dao.exerciseByName("Assault Bike")
+                e != null && dao.allSets().any { it.exerciseId == e.id && !it.completed }
+            }
+        }
+        compose.waitForIdle()
         scrollTo("Assault Bike")
         shot("workout-custom-exercise")
         scrollTo("Discard workout")
