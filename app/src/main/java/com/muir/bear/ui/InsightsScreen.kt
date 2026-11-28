@@ -1,5 +1,6 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
 import com.muir.bear.data.isWarmup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -57,7 +58,7 @@ fun InsightsScreen(nav: Nav) {
     val summaries by dao.workoutSummaries().collectAsState(initial = emptyList())
     val activities by dao.activities().collectAsState(initial = emptyList())
     val sleeps by dao.sleeps().collectAsState(initial = emptyList())
-    val sleepNeed = Calc.parseNumber(dao.settingFlow(Settings.SLEEP_NEED).collectAsState(initial = null).value) ?: 8.0
+    val sleepNeed = Prefs.SLEEP_NEED.state()
     val hrv by dao.hrvReadings().collectAsState(initial = emptyList())
     var data by remember { mutableStateOf<InsightData?>(null) }
     LaunchedEffect(Unit) {

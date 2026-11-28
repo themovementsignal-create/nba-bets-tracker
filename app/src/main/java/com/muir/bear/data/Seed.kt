@@ -257,12 +257,12 @@ suspend fun seedIfNeeded(db: AppDatabase) {
 
         dao.putSetting(Setting(Settings.PLATES, Settings.DEFAULT_PLATES))
         dao.putSetting(Setting(Settings.ACTIVE_VENUE, mainGym.toString()))
-        dao.putSetting(Setting(Settings.BODYWEIGHT_TARGET, "98"))
-        dao.putSetting(Setting(Settings.PROTEIN_MIN, "160"))
-        dao.putSetting(Setting(Settings.PROTEIN_MAX, "175"))
-        dao.putSetting(Setting(Settings.MONTHLY_SESSION_TARGET, "7"))
-        dao.putSetting(Setting(Settings.NEAT_WEEKLY_SESSIONS, "3"))
-        dao.putSetting(Setting(Settings.NEAT_SESSION_MIN, "60"))
+        dao.put(Prefs.BODYWEIGHT_TARGET, Prefs.BODYWEIGHT_TARGET.default)
+        dao.put(Prefs.PROTEIN_MIN, Prefs.PROTEIN_MIN.default)
+        dao.put(Prefs.PROTEIN_MAX, Prefs.PROTEIN_MAX.default)
+        dao.put(Prefs.MONTHLY_SESSION_TARGET, Prefs.MONTHLY_SESSION_TARGET.default)
+        dao.put(Prefs.NEAT_WEEKLY_SESSIONS, Prefs.NEAT_WEEKLY_SESSIONS.default)
+        dao.put(Prefs.NEAT_SESSION_MIN, Prefs.NEAT_SESSION_MIN.default)
         dao.putSetting(Setting(Settings.SEEDED, "1"))
     }
 }

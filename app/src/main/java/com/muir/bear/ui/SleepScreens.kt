@@ -1,5 +1,6 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
 import android.Manifest
 import android.app.NotificationManager
 import android.app.Activity
@@ -93,11 +94,11 @@ fun SleepScreen(nav: Nav) {
     val live by SleepTracker.state.collectAsState()
     val justFinished by SleepTracker.justFinished.collectAsState()
     val sleeps by dao.sleeps().collectAsState(initial = emptyList())
-    val alarmTime = dao.settingFlow(Settings.ALARM_TIME).collectAsState(initial = null).value ?: "06:30"
-    val alarmOn = (dao.settingFlow(Settings.ALARM_ON).collectAsState(initial = null).value ?: "1") == "1"
-    val window = dao.settingFlow(Settings.ALARM_WINDOW).collectAsState(initial = null).value?.toIntOrNull() ?: 30
-    val snoreOn = (dao.settingFlow(Settings.SNORE_ON).collectAsState(initial = null).value ?: "1") == "1"
-    val morningOn = (dao.settingFlow(Settings.MORNING_AFTER_ALARM).collectAsState(initial = null).value ?: "1") == "1"
+    val alarmTime = Prefs.ALARM_TIME.state()
+    val alarmOn = Prefs.ALARM_ON.state()
+    val window = Prefs.ALARM_WINDOW.state()
+    val snoreOn = Prefs.SNORE_ON.state()
+    val morningOn = Prefs.MORNING_AFTER_ALARM.state()
     val alarmSound by dao.settingFlow(Settings.ALARM_SOUND).collectAsState(initial = null)
     val ringing by WakeAlarm.ringing.collectAsState()
     val nextAlarm by WakeAlarm.next.collectAsState()

@@ -1,5 +1,7 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
+import com.muir.bear.data.Pref
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -208,14 +210,14 @@ fun AboutScreen(nav: Nav) {
 @Composable
 fun SettingsScreen(nav: Nav) {
     LogScaffold("Targets & settings", nav) {
-        item { SettingField("Bodyweight target (kg)", Settings.BODYWEIGHT_TARGET, "98") }
-        item { SettingField("Protein target minimum (g/day)", Settings.PROTEIN_MIN, "160") }
-        item { SettingField("Protein target maximum (g/day)", Settings.PROTEIN_MAX, "175") }
-        item { SettingField("Training sessions per month target", Settings.MONTHLY_SESSION_TARGET, "7") }
-        item { SettingField("NEAT sessions per week (minimum)", Settings.NEAT_WEEKLY_SESSIONS, "3") }
-        item { SettingField("NEAT session length (min)", Settings.NEAT_SESSION_MIN, "60") }
-        item { SettingField("Sleep need (hours a night)", Settings.SLEEP_NEED, "8") }
-        item { SettingField("Review program every (weeks)", Settings.PROGRAM_REVIEW_WEEKS, ProgramReview.DEFAULT_WEEKS.toString()) }
+        item { SettingField("Bodyweight target (kg)", Prefs.BODYWEIGHT_TARGET) }
+        item { SettingField("Protein target minimum (g/day)", Prefs.PROTEIN_MIN) }
+        item { SettingField("Protein target maximum (g/day)", Prefs.PROTEIN_MAX) }
+        item { SettingField("Training sessions per month target", Prefs.MONTHLY_SESSION_TARGET) }
+        item { SettingField("NEAT sessions per week (minimum)", Prefs.NEAT_WEEKLY_SESSIONS) }
+        item { SettingField("NEAT session length (min)", Prefs.NEAT_SESSION_MIN) }
+        item { SettingField("Sleep need (hours a night)", Prefs.SLEEP_NEED) }
+        item { SettingField("Review program every (weeks)", Prefs.PROGRAM_REVIEW_WEEKS, ProgramReview.DEFAULT_WEEKS.toString()) }
         item { ProgramBlockRow() }
         item {
             TextButton(onClick = { nav.go(Screen.FuelSettings) }, modifier = Modifier.fillMaxWidth()) {
@@ -232,8 +234,8 @@ fun SettingsScreen(nav: Nav) {
 private fun ProgramBlockRow() {
     val dao = Graph.dao
     val scope = rememberCoroutineScope()
-    val start = dao.settingFlow(Settings.PROGRAM_START).collectAsState(initial = null).value?.toLongOrNull()
-    val weeks = dao.settingFlow(Settings.PROGRAM_REVIEW_WEEKS).collectAsState(initial = null).value?.toIntOrNull()
+    val start = Prefs.PROGRAM_START.state()
+    val weeks = Prefs.PROGRAM_REVIEW_WEEKS.state()
     val workouts by dao.workoutSummaries().collectAsState(initial = emptyList())
     val status = ProgramReview.status(start, workouts.lastOrNull()?.workout?.startedAt?.toLocalDate()?.toEpochDay(), today(), weeks, null)
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -251,14 +253,14 @@ private fun ProgramBlockRow() {
 }
 
 @Composable
-private fun SettingField(label: String, key: String, default: String) {
+private fun SettingField(label: String, pref: Pref<*>, default: String = pref.defaultText) {
     val dao = Graph.dao
     val scope = rememberCoroutineScope()
-    val value by dao.settingFlow(key).collectAsState(initial = null)
+    val value by dao.settingFlow(pref.key).collectAsState(initial = null)
     var text by remember(value) { mutableStateOf(value ?: default) }
     NumberField(text, {
         text = it
-        if (Calc.parseNumber(it) != null) scope.launch { dao.putSetting(Setting(key, it)) }
+        if (Calc.parseNumber(it) != null) scope.launch { dao.putSetting(Setting(pref.key, it)) }
     }, label, Modifier.fillMaxWidth())
 }
 

@@ -2,6 +2,7 @@
 
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -305,7 +306,7 @@ fun FuelSettingsScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val rules by dao.fuelRules().collectAsState(initial = emptyList())
-    val promptOn = dao.settingFlow(Settings.FUEL_PROMPT_ON).collectAsState(initial = null).value != "0"
+    val promptOn = Prefs.FUEL_PROMPT_ON.state()
     val weekday = SnackPrompt.parse(dao.settingFlow(Settings.FUEL_PROMPT_WEEKDAY).collectAsState(initial = null).value)
     val weekend = SnackPrompt.parse(dao.settingFlow(Settings.FUEL_PROMPT_WEEKEND).collectAsState(initial = null).value)
     val phase = rememberPhase()

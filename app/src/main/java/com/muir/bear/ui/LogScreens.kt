@@ -2,6 +2,7 @@
 
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -196,21 +197,19 @@ fun NeatScreen(nav: Nav) {
     val focus = LocalFocusManager.current
     val activities by dao.activities().collectAsState(initial = emptyList())
     val timerStart by dao.settingFlow(Settings.NEAT_TIMER_START).collectAsState(initial = null)
-    val targetSessions by dao.settingFlow(Settings.NEAT_WEEKLY_SESSIONS).collectAsState(initial = "3")
-    val targetMin by dao.settingFlow(Settings.NEAT_SESSION_MIN).collectAsState(initial = "60")
     var manual by remember { mutableStateOf("") }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(timerStart) { while (timerStart != null) { now = System.currentTimeMillis(); delay(1000) } }
 
     val neat = activities.filter { it.type == SessionType.NEAT }
     val week = neat.filter { it.startedAt >= weekStartMillis() }
-    val sessionsTarget = targetSessions?.toIntOrNull() ?: 3
-    val minTarget = targetMin?.toIntOrNull() ?: 60
+    val sessionsTarget = Prefs.NEAT_WEEKLY_SESSIONS.state()
+    val minTarget = Prefs.NEAT_SESSION_MIN.state()
     val start = timerStart?.toLongOrNull()
 
     val steps by dao.dailySteps().collectAsState(initial = emptyList())
     val context = LocalContext.current
-    val perMin = dao.settingFlow(Settings.NEAT_STEPS_PER_MIN).collectAsState(initial = null).value?.toIntOrNull() ?: NeatSteps.DEFAULT_PER_MIN
+    val perMin = Prefs.NEAT_STEPS_PER_MIN.state()
     var addSteps by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     val neatToday = neat.filter { it.startedAt.toLocalDate().toEpochDay() == today() }.sumOf { it.steps }
@@ -566,8 +565,7 @@ fun BodyweightScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val entries by dao.bodyweights().collectAsState(initial = emptyList())
-    val targetStr by dao.settingFlow(Settings.BODYWEIGHT_TARGET).collectAsState(initial = "98")
-    val target = Calc.parseNumber(targetStr) ?: 98.0
+    val target = Prefs.BODYWEIGHT_TARGET.state()
     var input by remember(entries.firstOrNull()?.id) { mutableStateOf(entries.firstOrNull()?.kg?.let { Calc.fmt(it) } ?: "") }
     val points = entries.map { it.day to it.kg }
     val avg = Calc.rollingAverage(points)
@@ -625,10 +623,8 @@ fun ProteinScreen(nav: Nav) {
     val focus = LocalFocusManager.current
     val entries by dao.proteins().collectAsState(initial = emptyList())
     val presets by dao.proteinPresets().collectAsState(initial = emptyList())
-    val minStr by dao.settingFlow(Settings.PROTEIN_MIN).collectAsState(initial = "160")
-    val maxStr by dao.settingFlow(Settings.PROTEIN_MAX).collectAsState(initial = "175")
-    val min = minStr?.toIntOrNull() ?: 160
-    val max = maxStr?.toIntOrNull() ?: 175
+    val min = Prefs.PROTEIN_MIN.state()
+    val max = Prefs.PROTEIN_MAX.state()
     val todays = entries.filter { it.day == today() }
     val total = todays.sumOf { it.grams }
     var custom by remember { mutableStateOf("") }

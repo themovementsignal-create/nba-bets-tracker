@@ -2,6 +2,9 @@
 
 package com.muir.bear.ui
 
+import androidx.compose.runtime.collectAsState
+import com.muir.bear.Graph
+import com.muir.bear.data.Pref
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +82,10 @@ fun fmtClock(totalSeconds: Long): String {
 }
 
 fun today(): Long = LocalDate.now().toEpochDay()
+
+/** A typed setting's current value, kept up to date (the default until it loads). */
+@Composable
+fun <T> Pref<T>.state(): T = Graph.dao.settingFlow(key).collectAsState(initial = null).value.let { parse(it) }
 
 // ---------- Layout pieces ----------
 

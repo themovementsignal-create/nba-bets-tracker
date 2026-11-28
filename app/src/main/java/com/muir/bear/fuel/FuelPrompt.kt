@@ -1,5 +1,7 @@
 package com.muir.bear.fuel
 
+import com.muir.bear.data.Prefs
+import com.muir.bear.data.get
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -53,7 +55,7 @@ object FuelPrompt {
         val app = context.applicationContext
         val dao = Graph.dao
         val am = app.getSystemService(AlarmManager::class.java) ?: return
-        if (dao.setting(Settings.FUEL_PROMPT_ON) == "0") {
+        if (!dao.get(Prefs.FUEL_PROMPT_ON)) {
             am.cancel(intent(app, ACTION_FIRE, 81))
             return
         }
@@ -93,7 +95,7 @@ object FuelPrompt {
         val nm = context.getSystemService(NotificationManager::class.java)
         when (intent.action) {
             ACTION_FIRE -> {
-                if (dao.setting(Settings.FUEL_PROMPT_ON) != "0" && !doneToday()) {
+                if (dao.get(Prefs.FUEL_PROMPT_ON) && !doneToday()) {
                     suggestion()?.let { notify(context, it) }
                 }
             }

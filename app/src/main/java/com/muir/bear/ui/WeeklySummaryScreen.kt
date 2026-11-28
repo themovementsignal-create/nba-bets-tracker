@@ -1,5 +1,6 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
 import com.muir.bear.data.isWarmup
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -56,8 +57,8 @@ fun WeeklySummaryScreen(nav: Nav) {
     val niggles by dao.niggles().collectAsState(initial = emptyList())
     val hrv by dao.hrvReadings().collectAsState(initial = emptyList())
     val ticks = Dashboard.parseTicks(dao.settingFlow(Settings.DASH_TICKS).collectAsState(initial = null).value)
-    val proteinMin = dao.settingFlow(Settings.PROTEIN_MIN).collectAsState(initial = null).value?.toIntOrNull() ?: 160
-    val sleepNeed = Calc.parseNumber(dao.settingFlow(Settings.SLEEP_NEED).collectAsState(initial = null).value) ?: 8.0
+    val proteinMin = Prefs.PROTEIN_MIN.state()
+    val sleepNeed = Prefs.SLEEP_NEED.state()
     var weeksBack by remember { mutableIntStateOf(0) }
     var sets by remember { mutableStateOf<List<WorkoutSet>>(emptyList()) }
     var exercises by remember { mutableStateOf<Map<Long, Exercise>>(emptyMap()) }

@@ -2,6 +2,8 @@
 
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
+import com.muir.bear.data.get
 import com.muir.bear.data.isWarmup
 import com.muir.bear.domain.setScore
 import com.muir.bear.domain.describeSet
@@ -60,7 +62,7 @@ fun ReportScreen(nav: Nav) {
     val dao = Graph.dao
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val blockStart = dao.settingFlow(Settings.PROGRAM_START).collectAsState(initial = null).value?.toLongOrNull()
+    val blockStart = Prefs.PROGRAM_START.state()
     val workouts by dao.workoutSummaries().collectAsState(initial = emptyList())
     val block = ProgramReview.status(blockStart, workouts.lastOrNull()?.workout?.startedAt?.toLocalDate()?.toEpochDay(), today(), null, null)
 
@@ -214,15 +216,15 @@ suspend fun buildReport(start: LocalDate, end: LocalDate, askForNextBlock: Boole
             sleepHours = sleep,
             hrv = dao.allHrv().map { it.at.toLocalDate() to it.rmssdMs },
             bodyweight = dao.allBodyweights().map { LocalDate.ofEpochDay(it.day) to it.kg },
-            bodyweightTarget = Calc.parseNumber(dao.setting(Settings.BODYWEIGHT_TARGET)),
+            bodyweightTarget = dao.get(Prefs.BODYWEIGHT_TARGET),
             checkIns = dao.allCheckIns().map { BlockReport.CheckIn(LocalDate.ofEpochDay(it.day), it.sleep, it.soreness, it.energy) },
             niggles = dao.allNiggles().map {
                 BlockReport.Niggle(it.at.toLocalDate(), (if (it.side == "Centre") "" else it.side + " ") + it.region.lowercase(), it.severity, it.notes)
             },
             steps = dao.dailySteps().first().map { LocalDate.ofEpochDay(it.day) to it.steps },
             proteinPerDay = proteins,
-            proteinTarget = Calc.parseNumber(dao.setting(Settings.PROTEIN_MIN))?.toInt(),
-            sessionsPerMonthTarget = Calc.parseNumber(dao.setting(Settings.MONTHLY_SESSION_TARGET))?.toInt(),
+            proteinTarget = dao.get(Prefs.PROTEIN_MIN),
+            sessionsPerMonthTarget = dao.get(Prefs.MONTHLY_SESSION_TARGET),
             askForNextBlock = askForNextBlock,
         ),
     )
