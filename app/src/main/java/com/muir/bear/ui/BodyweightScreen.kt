@@ -81,5 +81,3 @@ fun BodyweightScreen(nav: Nav) {
         }
     }
 }
-
-// ---------- Protein ----------

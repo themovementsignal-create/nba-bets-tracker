@@ -129,5 +129,3 @@ fun DataScreen(nav: Nav) {
         }, onDismiss = { pendingRestore = null })
     }
 }
-
-// ---------- Error log ----------

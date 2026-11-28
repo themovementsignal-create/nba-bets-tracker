@@ -114,5 +114,3 @@ fun PlateCalcScreen(nav: Nav) {
         }
     }
 }
-
-// ---------- About ----------

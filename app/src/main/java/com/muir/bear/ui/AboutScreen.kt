@@ -28,5 +28,3 @@ fun AboutScreen(nav: Nav) {
         item { Muted("Muscles-worked data from free-exercise-db (public domain).") }
     }
 }
-
-// ---------- Settings / targets ----------

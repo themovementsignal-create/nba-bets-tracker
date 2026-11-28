@@ -113,5 +113,3 @@ fun ProteinScreen(nav: Nav) {
         }
     }
 }
-
-// ---------- Supplements ----------

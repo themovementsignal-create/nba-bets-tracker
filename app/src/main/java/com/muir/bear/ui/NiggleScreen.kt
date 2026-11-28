@@ -136,5 +136,3 @@ fun NiggleScreen(nav: Nav) {
         }
     }
 }
-
-// ---------- Bodyweight ----------

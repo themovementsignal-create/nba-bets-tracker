@@ -70,5 +70,3 @@ fun DeletableRow(title: String, subtitle: String, onDelete: () -> Unit) {
     }
     if (confirm) ConfirmDialog("Delete entry?", title, onConfirm = onDelete, onDismiss = { confirm = false })
 }
-
-// ---------- NEAT / treadmill ----------

@@ -54,5 +54,3 @@ fun CheckInScreen(nav: Nav) {
         }
     }
 }
-
-// ---------- Niggles ----------

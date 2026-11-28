@@ -135,5 +135,3 @@ fun ActivityScreen(nav: Nav) {
 /** "Conditioning · Rower", or "Basketball" for older entries. */
 fun activityTitle(a: Activity): String =
     if (a.type == SessionType.CONDITIONING && a.kind.isNotBlank()) "Conditioning · ${a.kind}" else SessionType.label(a.type)
-
-// ---------- Morning check-in ----------

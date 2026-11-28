@@ -47,5 +47,3 @@ private fun MenuGroup(title: String, items: List<Pair<String, Screen>>, nav: Nav
         }
     }
 }
-
-// ---------- Plate calculator ----------
