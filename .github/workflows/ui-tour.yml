@@ -57,13 +57,31 @@ jobs:
         run: |
           [ -d out ] || exit 0
           cp -r app/schemas out/ 2>/dev/null || true
-          cd out
-          git init -q
-          git checkout -q -b ci-screenshots
-          echo "Run ${{ github.run_number }} on ${{ github.ref_name }} @ ${GITHUB_SHA::7}" > RUN.txt
-          git add -A
-          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -qm "UI tour run ${{ github.run_number }} (${GITHUB_SHA::7})"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
+          echo "Run ${{ github.run_number }} on ${{ github.ref_name }} @ ${GITHUB_SHA::7}" > out/RUN.txt
+          # Each branch gets its own folder, so parallel branches don't overwrite each other.
+          DIR=$(printf '%s' "${{ github.ref_name }}" | tr '/' '_')
+          REPO="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3 4 5; do
+            rm -rf pub
+            if git clone -q --depth 1 --branch ci-screenshots "$REPO" pub 2>/dev/null; then
+              OLD=$(git -C pub rev-parse HEAD)
+            else
+              git init -q pub && git -C pub checkout -q -b ci-screenshots; OLD=""
+            fi
+            # Runs before the per-branch layout kept one run at the top level: clear it once.
+            if [ ! -f pub/.per-branch ]; then find pub -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +; touch pub/.per-branch; fi
+            rm -rf "pub/$DIR" && mkdir -p "pub/$DIR" && cp -r out/. "pub/$DIR/"
+            # One commit holding every branch's latest run (history isn't kept, so the branch stays small).
+            cd pub
+            git checkout -q --orphan next && git add -A
+            git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -qm "UI tour: $DIR run ${{ github.run_number }} (${GITHUB_SHA::7})"
+            if [ -n "$OLD" ]; then LEASE="--force-with-lease=ci-screenshots:$OLD"; else LEASE="--force"; fi
+            git push -q "$LEASE" "$REPO" next:ci-screenshots && exit 0
+            cd ..
+            echo "Another branch published at the same time; retrying ($attempt)."
+            sleep $((attempt * 5))
+          done
+          exit 1
 
       - name: Fail if the tour failed
         run: test "$(cat out/tour-result.txt 2>/dev/null)" = "PASS"
