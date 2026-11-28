@@ -1,5 +1,7 @@
 package com.muir.bear.domain
 
+import com.muir.bear.data.ExerciseType
+
 /**
  * Reads training templates from a JSON or CSV file (written by hand, a spreadsheet or an AI chat).
  *
@@ -18,12 +20,12 @@ package com.muir.bear.domain
  * Pure parsing only: matching names to the exercise library happens when importing.
  */
 object TemplateImport {
-    /** Exercise types, same ids as the app's ExerciseType. */
-    const val WEIGHT_REPS = "WEIGHT_REPS"
-    const val FLOORS = "FLOORS"
-    const val BODYWEIGHT = "BODYWEIGHT"
-    const val TIMED = "TIMED"
-    const val LOAD_DISTANCE = "LOAD_DISTANCE"
+    /** Exercise types: the app's own ExerciseType ids (one source, so they can't drift apart). */
+    const val WEIGHT_REPS = ExerciseType.WEIGHT_REPS
+    const val FLOORS = ExerciseType.FLOORS
+    const val BODYWEIGHT = ExerciseType.BODYWEIGHT
+    const val TIMED = ExerciseType.TIMED
+    const val LOAD_DISTANCE = ExerciseType.LOAD_DISTANCE
 
     /**
      * [notes]: coaching notes from the file, kept on a newly added exercise. [superset]: a letter

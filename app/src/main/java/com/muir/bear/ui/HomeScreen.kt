@@ -2,6 +2,7 @@
 
 package com.muir.bear.ui
 
+import com.muir.bear.data.isWarmup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -545,7 +546,7 @@ private fun KeyLiftsCard(liftsSetting: String?, workoutCount: Int, nav: Nav) {
     }
     val since = today() - 84
     val sessions = sets.asSequence()
-        .filter { it.completed && it.kind != "W" && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
+        .filter { it.completed && !it.isWarmup && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
         .filter { exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
         .filter { (workoutDays[it.workoutId] ?: -1) >= since }
         .groupBy { it.exerciseId }

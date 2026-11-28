@@ -2,6 +2,10 @@
 
 package com.muir.bear.ui
 
+import com.muir.bear.data.isWarmup
+import com.muir.bear.data.SetKind
+import com.muir.bear.domain.setScore
+import com.muir.bear.domain.describeSet
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -141,13 +145,13 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
         val history = exerciseIds.associateWith { dao.history(it, workoutId) }
         bestBefore = exerciseIds.associateWith { id ->
             val type = allExercises[id]?.type ?: ExerciseType.WEIGHT_REPS
-            history[id].orEmpty().filter { it.set.kind != "W" }.maxOfOrNull { setScore(type, it.set) } ?: 0.0
+            history[id].orEmpty().filter { !it.set.isWarmup }.maxOfOrNull { setScore(type, it.set) } ?: 0.0
         }
         val since = System.currentTimeMillis() - 42 * 86_400_000L
         formE1rm = exerciseIds.mapNotNull { id ->
             if (allExercises[id]?.type != ExerciseType.WEIGHT_REPS) return@mapNotNull null
             val rated = history[id].orEmpty().filter {
-                it.startedAt >= since && it.set.kind != "W" && it.set.rpe != null && (it.set.weightKg ?: 0.0) > 0 && (it.set.reps ?: 0) > 0
+                it.startedAt >= since && !it.set.isWarmup && it.set.rpe != null && (it.set.weightKg ?: 0.0) > 0 && (it.set.reps ?: 0) > 0
             }
             val last = rated.firstOrNull()?.set?.workoutId ?: return@mapNotNull null
             val e1rm = rated.filter { it.set.workoutId == last }.maxOf { Rpe.e1rm(it.set.weightKg!!, it.set.reps!!, it.set.rpe) }
@@ -495,8 +499,8 @@ private fun ExerciseBlock(
                     style = MaterialTheme.typography.titleLarge,
                     color = if (highlight) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                 )
-                val working = sets.count { it.kind != "W" }
-                val warmupOnly = sets.isNotEmpty() && sets.all { it.kind == "W" }
+                val working = sets.count { !it.isWarmup }
+                val warmupOnly = sets.isNotEmpty() && sets.all { it.isWarmup }
                 Text(
                     (if (warmupOnly) "Warm-up · ${sets.size} sets" else "$working sets") +
                         if (restAfter && exercise.restSeconds > 0) " · rest ${fmtClock(exercise.restSeconds.toLong())}" else "",
@@ -536,7 +540,7 @@ private fun ExerciseBlock(
         }
         // Suggested load from your recent effort ratings: reps from the plan, aiming for RPE 8.
         if (formE1rm != null) {
-            val reps = sets.firstOrNull { it.kind != "W" && !it.completed }?.let { s ->
+            val reps = sets.firstOrNull { !it.isWarmup && !it.completed }?.let { s ->
                 targetPlaceholder(s.target).toDoubleOrNull()?.toInt()
             } ?: previous.firstOrNull()?.reps
             val load = reps?.let { Rpe.suggestedLoad(formE1rm, it, 8.0) }
@@ -569,13 +573,13 @@ private fun ExerciseBlock(
         // Just after the buzzer, the next set to do is outlined for a few seconds.
         val labels = run {
             var n = 0
-            sets.map { s -> if (s.kind == "W") "W" else { n++; if (s.kind.isNotEmpty()) "$n${s.kind}" else "$n" } }
+            sets.map { s -> if (s.isWarmup) "W" else { n++; if (s.kind.isNotEmpty()) "$n${s.kind}" else "$n" } }
         }
         sets.forEachIndexed { i, s ->
-            val label = if (s.kind == "W") "W" else { workingNumber++; if (s.kind.isNotEmpty()) "$workingNumber${s.kind}" else "$workingNumber" }
+            val label = if (s.isWarmup) "W" else { workingNumber++; if (s.kind.isNotEmpty()) "$workingNumber${s.kind}" else "$workingNumber" }
             // Warm-ups aren't matched against last session's working sets.
-            val prev = if (s.kind == "W") null else (previous.getOrNull(workingIndex) ?: previous.lastOrNull())
-            if (s.kind != "W") workingIndex++
+            val prev = if (s.isWarmup) null else (previous.getOrNull(workingIndex) ?: previous.lastOrNull())
+            if (!s.isWarmup) workingIndex++
             val above = sets.getOrNull(i - 1)
             key(s.id) {
                 SetRow(
@@ -583,7 +587,7 @@ private fun ExerciseBlock(
                     followers = sets.drop(i + 1).filter { !it.completed },
                 )
                 // Optional effort, asked right after ticking a working set; gone once you move on.
-                val askRpe = s.completed && s.rpe == null && s.kind != "W" &&
+                val askRpe = s.completed && s.rpe == null && !s.isWarmup &&
                     (exercise.type == ExerciseType.WEIGHT_REPS || exercise.type == ExerciseType.BODYWEIGHT) &&
                     sets.getOrNull(i + 1)?.completed != true &&
                     now - (s.completedAt ?: 0L) < 10 * 60_000L
@@ -717,7 +721,7 @@ private fun SetRow(
         scope.launch { dao.updateSet(set.copy(rpe = v)) }
     }
     val done = set.completed
-    val isPr = done && set.kind != "W" && prBest > 0 && setScore(type, set) > prBest
+    val isPr = done && !set.isWarmup && prBest > 0 && setScore(type, set) > prBest
     // Ticking fills the row with bronze from left to right; a new best gets one soft shimmer.
     val fill = remember(set.id) { Animatable(if (done) 1f else 0f) }
     LaunchedEffect(done) { if (done) fill.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) else fill.snapTo(0f) }
@@ -752,17 +756,17 @@ private fun SetRow(
                     label,
                     textAlign = TextAlign.Center,
                     fontWeight = FontWeight.Bold,
-                    color = if (set.kind == "W") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                    color = if (set.isWarmup) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                 )
                 set.rpe?.let {
                     Text("@${Calc.fmt(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                listOf("" to "Normal set", "W" to "Warm-up", "D" to "Drop set", "F" to "To failure").forEach { (k, name) ->
+                listOf(SetKind.NORMAL to "Normal set", SetKind.WARMUP to "Warm-up", SetKind.DROP to "Drop set", SetKind.FAILURE to "To failure").forEach { (k, name) ->
                     DropdownMenuItem(text = { Text(name) }, onClick = { menu = false; scope.launch { dao.updateSet(set.copy(kind = k)) } })
                 }
-                if (set.kind != "W") {
+                if (!set.isWarmup) {
                     DropdownMenuItem(
                         text = { Text(if (set.rpe == null) "Set effort (RPE)…" else "Effort: RPE ${Calc.fmt(set.rpe)}…") },
                         onClick = { menu = false; rpeMenu = true },
@@ -788,7 +792,7 @@ private fun SetRow(
             )
         } else {
             // Beat last time's set: a small bronze ▲.
-            val beat = done && prev != null && set.kind != "W" && setScore(type, set) > setScore(type, prev) + 1e-9
+            val beat = done && prev != null && !set.isWarmup && setScore(type, set) > setScore(type, prev) + 1e-9
             Row(Modifier.weight(1f).then(copyPrev).padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Last time's set, else the short target ("8-10/side"; the load is in the kg box and the header).
                 val shortTarget = set.target.substringBefore(" · ").trim()
@@ -854,9 +858,9 @@ private fun thunk(context: android.content.Context) {
 @Composable
 private fun FoldedExercise(exercise: Exercise, sets: List<WorkoutSet>, previous: List<WorkoutSet>, onOpen: () -> Unit) {
     val type = exercise.type
-    val working = sets.filter { it.kind != "W" }
+    val working = sets.filter { !it.isWarmup }
     val top = working.maxByOrNull { setScore(type, it) }
-    val prevTop = previous.filter { it.kind != "W" }.maxByOrNull { setScore(type, it) }
+    val prevTop = previous.filter { !it.isWarmup }.maxByOrNull { setScore(type, it) }
     val change = when {
         top == null || prevTop == null -> null
         type == ExerciseType.WEIGHT_REPS && (top.weightKg ?: 0.0) > (prevTop.weightKg ?: 0.0) -> "▲ ${Calc.fmt(Calc.round2((top.weightKg ?: 0.0) - (prevTop.weightKg ?: 0.0)))} kg on last time"

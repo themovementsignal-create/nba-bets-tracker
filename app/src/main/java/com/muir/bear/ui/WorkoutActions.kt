@@ -1,5 +1,7 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.isWarmup
+import com.muir.bear.data.SetKind
 import androidx.room.withTransaction
 import com.muir.bear.Graph
 import com.muir.bear.data.Exercise
@@ -45,7 +47,7 @@ object Actions {
                     sets += WorkoutSet(
                         workoutId = wid, exerciseId = chosen.id, exerciseOrder = order, setIndex = i, target = te.target,
                         // Warm-up exercises: their sets are warm-ups (not counted for progress or PRs).
-                        kind = if (te.warmup) "W" else "",
+                        kind = if (te.warmup) SetKind.WARMUP else SetKind.NORMAL,
                         superset = te.superset,
                     )
                 }
@@ -68,7 +70,7 @@ object Actions {
             WorkoutSet(
                 workoutId = workoutId, exerciseId = last.exerciseId, exerciseOrder = exerciseOrder,
                 setIndex = last.setIndex + 1, target = last.target, superset = last.superset,
-                kind = if (group.all { it.kind == "W" }) "W" else "",
+                kind = if (group.all { it.isWarmup }) SetKind.WARMUP else SetKind.NORMAL,
             )
         )
     }
@@ -149,28 +151,7 @@ object Actions {
     suspend fun previousSets(exerciseId: Long, workoutId: Long): List<WorkoutSet> {
         val h = dao.history(exerciseId, workoutId)
         val last = h.firstOrNull()?.set?.workoutId ?: return emptyList()
-        return h.filter { it.set.workoutId == last }.map { it.set }.filter { it.kind != "W" }
+        return h.filter { it.set.workoutId == last }.map { it.set }.filter { !it.isWarmup }
     }
 }
 
-/** "100 × 5", "+10 × 6", "45s", "80 kg × 20 m" etc. */
-fun describeSet(type: String, s: WorkoutSet): String {
-    val w = s.weightKg
-    return when (type) {
-        ExerciseType.TIMED -> buildString {
-            append("${s.seconds ?: 0}s")
-            if (w != null && w != 0.0) append(" @ ${Calc.fmt(w)} kg")
-        }
-        ExerciseType.LOAD_DISTANCE -> "${Calc.fmt(w ?: 0.0)} kg × ${Calc.fmt(s.distanceM ?: 0.0)} m"
-        ExerciseType.FLOORS -> "${Calc.fmt((s.seconds ?: 0) / 60.0)} min · ${s.reps ?: 0} floors"
-        ExerciseType.BODYWEIGHT -> {
-            val load = when {
-                w == null || w == 0.0 -> "BW"
-                w > 0 -> "+${Calc.fmt(w)}"
-                else -> Calc.fmt(w)
-            }
-            "$load × ${s.reps ?: 0}"
-        }
-        else -> "${Calc.fmt(w ?: 0.0)} × ${s.reps ?: 0}"
-    }
-}

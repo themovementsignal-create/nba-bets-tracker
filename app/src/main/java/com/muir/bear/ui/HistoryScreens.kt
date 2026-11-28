@@ -2,6 +2,10 @@
 
 package com.muir.bear.ui
 
+import com.muir.bear.data.isWarmup
+import com.muir.bear.domain.setScore
+import com.muir.bear.domain.scoreLabel
+import com.muir.bear.domain.describeSet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,30 +61,11 @@ import kotlinx.coroutines.withContext
 
 // ---------- Personal records ----------
 
-/** The number tracked for progress and PRs for one set, by exercise type. */
-fun setScore(type: String, s: WorkoutSet): Double = when (type) {
-    ExerciseType.TIMED -> (s.seconds ?: 0).toDouble()
-    ExerciseType.LOAD_DISTANCE -> (s.weightKg ?: 0.0) * (s.distanceM ?: 0.0)
-    ExerciseType.FLOORS -> (s.reps ?: 0).toDouble()
-    ExerciseType.BODYWEIGHT -> {
-        val w = s.weightKg ?: 0.0
-        if (w > 0) Calc.epley(w, s.reps ?: 0) else (s.reps ?: 0).toDouble()
-    }
-    else -> Calc.epley(s.weightKg ?: 0.0, s.reps ?: 0)
-}
-
-fun scoreLabel(type: String) = when (type) {
-    ExerciseType.TIMED -> "Longest hold (s)"
-    ExerciseType.LOAD_DISTANCE -> "Best load × distance (kg·m)"
-    ExerciseType.FLOORS -> "Most floors"
-    ExerciseType.BODYWEIGHT -> "Best e1RM of added load (or reps)"
-    else -> "Estimated 1RM (Epley, kg)"
-}
 
 data class PrLine(val label: String, val value: String, val date: Long)
 
 fun personalRecords(type: String, history: List<SetWithTime>): List<PrLine> {
-    val working = history.filter { it.set.kind != "W" }
+    val working = history.filter { !it.set.isWarmup }
     if (working.isEmpty()) return emptyList()
     val out = mutableListOf<PrLine>()
     fun best(label: String, selector: (WorkoutSet) -> Double?, show: (SetWithTime) -> String) {
@@ -184,7 +169,7 @@ private fun WorkoutList(nav: Nav) {
                     groups.take(6).forEach { g ->
                         val ex = exercises[g.first().set.exerciseId]
                         val type = ex?.type ?: ExerciseType.WEIGHT_REPS
-                        val working = g.filter { it.set.kind != "W" }.ifEmpty { g }
+                        val working = g.filter { !it.set.isWarmup }.ifEmpty { g }
                         val best = working.maxByOrNull { setScore(type, it.set) }
                         Row {
                             Text("${working.size} × ${ex?.name ?: "…"}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -213,7 +198,7 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
         exercises = dao.allExercises().associateBy { it.id }
         bestBefore = sets.map { it.exerciseId }.distinct().associateWith { exId ->
             val type = exercises[exId]?.type ?: ExerciseType.WEIGHT_REPS
-            dao.history(exId, workoutId).filter { it.startedAt < w.startedAt && it.set.kind != "W" }
+            dao.history(exId, workoutId).filter { it.startedAt < w.startedAt && !it.set.isWarmup }
                 .maxOfOrNull { setScore(type, it.set) } ?: -1.0
         }
     }
@@ -232,7 +217,7 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                 val dur = (w.endedAt ?: System.currentTimeMillis()) - w.startedAt
                 val done = sets.filter { it.completed }
                 val volume = done.sumOf { setVolume(exercises[it.exerciseId]?.type ?: ExerciseType.WEIGHT_REPS, it) }
-                val prs = done.filter { it.kind != "W" }.groupBy { it.exerciseId }.mapNotNull { (exId, g) ->
+                val prs = done.filter { !it.isWarmup }.groupBy { it.exerciseId }.mapNotNull { (exId, g) ->
                     val type = exercises[exId]?.type ?: ExerciseType.WEIGHT_REPS
                     val bar = bestBefore[exId] ?: -1.0
                     val best = g.maxOf { setScore(type, it) }
@@ -303,12 +288,12 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                 val ex = exercises[group.first().exerciseId]
                 val type = ex?.type ?: ExerciseType.WEIGHT_REPS
                 val prBar = ex?.let { bestBefore[it.id] } ?: -1.0
-                val bestHere = group.filter { it.kind != "W" }.maxByOrNull { setScore(type, it) }
+                val bestHere = group.filter { !it.isWarmup }.maxByOrNull { setScore(type, it) }
                 SectionCard(ex?.name ?: "…", onClick = ex?.let { { nav.go(Screen.ExerciseDetail(it.id)) } }) {
                     group.sortedBy { it.setIndex }.forEachIndexed { i, s ->
                         val isPr = s == bestHere && prBar > 0 && setScore(type, s) > prBar
                         Row {
-                            Text("${if (s.kind == "W") "W" else (i + 1).toString()}  ", fontWeight = FontWeight.Bold)
+                            Text("${if (s.isWarmup) "W" else (i + 1).toString()}  ", fontWeight = FontWeight.Bold)
                             Text(describeSet(type, s), Modifier.weight(1f))
                             if (isPr) Text("🏆 PR", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
                         }
@@ -378,7 +363,7 @@ fun ExerciseDetailScreen(exerciseId: Long, nav: Nav) {
         val type = ex.type
         val bySession = history.groupBy { it.set.workoutId }
         val points = bySession.values.mapNotNull { sets ->
-            val best = sets.filter { it.set.kind != "W" }.maxOfOrNull { setScore(type, it.set) } ?: return@mapNotNull null
+            val best = sets.filter { !it.set.isWarmup }.maxOfOrNull { setScore(type, it.set) } ?: return@mapNotNull null
             if (best <= 0) null else (sets.first().startedAt.toLocalDate().toEpochDay().toFloat() to best.toFloat())
         }
         LazyColumn(
@@ -404,7 +389,7 @@ fun ExerciseDetailScreen(exerciseId: Long, nav: Nav) {
             items(bySession.entries.toList(), key = { it.key }) { (wid, sets) ->
                 SectionCard(onClick = { nav.go(Screen.WorkoutDetail(wid)) }) {
                     Text("${fmtDate(sets.first().startedAt)} · ${sets.first().workoutName}", style = MaterialTheme.typography.titleSmall)
-                    Muted(sets.joinToString("   ") { (if (it.set.kind == "W") "W " else "") + describeSet(type, it.set) })
+                    Muted(sets.joinToString("   ") { (if (it.set.isWarmup) "W " else "") + describeSet(type, it.set) })
                 }
             }
         }

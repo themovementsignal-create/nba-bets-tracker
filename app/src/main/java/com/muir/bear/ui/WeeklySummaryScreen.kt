@@ -1,5 +1,6 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.isWarmup
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
@@ -92,7 +93,7 @@ fun WeeklySummaryScreen(nav: Nav) {
 
         // Strength: best e1RM this week vs everything before it
         val working = sets.filter { s ->
-            s.completed && s.kind != "W" && (s.weightKg ?: 0.0) > 0 && (s.reps ?: 0) > 0 &&
+            s.completed && !s.isWarmup && (s.weightKg ?: 0.0) > 0 && (s.reps ?: 0) > 0 &&
                 exercises[s.exerciseId]?.type == ExerciseType.WEIGHT_REPS && workouts[s.workoutId]?.endedAt != null
         }
         fun dayOf(s: WorkoutSet) = workouts.getValue(s.workoutId).startedAt.toLocalDate().toEpochDay()
@@ -110,7 +111,7 @@ fun WeeklySummaryScreen(nav: Nav) {
 
         // Volume gaps
         val vol = working.plus(sets.filter { it.completed && exercises[it.exerciseId]?.type == ExerciseType.BODYWEIGHT && workouts[it.workoutId]?.endedAt != null })
-            .map { s -> exercises.getValue(s.exerciseId).let { e -> Insights.SetForVolume(dayOf(s), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.kind == "W") } }
+            .map { s -> exercises.getValue(s.exerciseId).let { e -> Insights.SetForVolume(dayOf(s), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.isWarmup) } }
         val week = Insights.setsPerMuscle(vol, from, to)
         val before = Insights.setsPerMuscle(vol, from - 28, from - 1)
         val top = week.entries.sortedByDescending { it.value }.take(4).map { "${Muscles.label(it.key)} ${Calc.fmt(Calc.round2(it.value))}" }

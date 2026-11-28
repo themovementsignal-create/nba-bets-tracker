@@ -129,6 +129,17 @@ data class Workout(
     val source: String = "",
 )
 
+/** What kind of set a WorkoutSet is (stored as these letters in WorkoutSet.kind). */
+object SetKind {
+    const val NORMAL = ""
+    const val WARMUP = "W"
+    const val DROP = "D"
+    const val FAILURE = "F"
+}
+
+/** Warm-up sets are prep work: left out of progress, PRs and volume. */
+val WorkoutSet.isWarmup: Boolean get() = kind == SetKind.WARMUP
+
 @Entity(tableName = "workout_set", indices = [Index("workoutId"), Index("exerciseId")])
 data class WorkoutSet(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

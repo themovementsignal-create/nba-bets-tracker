@@ -2,6 +2,9 @@
 
 package com.muir.bear.ui
 
+import com.muir.bear.data.isWarmup
+import com.muir.bear.domain.setScore
+import com.muir.bear.domain.describeSet
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -172,7 +175,7 @@ suspend fun buildReport(start: LocalDate, end: LocalDate, askForNextBlock: Boole
                     type = e.type,
                     muscles = Calc.tags(e.muscles).toList(),
                     secondary = Calc.tags(e.secondaryMuscles).toList(),
-                    sets = sets.map { s -> BlockReport.DoneSet(describeSet(e.type, s), setScore(e.type, s), s.rpe, s.kind == "W", s.kind) },
+                    sets = sets.map { s -> BlockReport.DoneSet(describeSet(e.type, s), setScore(e.type, s), s.rpe, s.isWarmup, s.kind) },
                 )
             }
         BlockReport.Session(

@@ -1,5 +1,6 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.isWarmup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -107,7 +108,7 @@ fun InsightsScreen(nav: Nav) {
                         val e = d.exercises[s.exerciseId] ?: return@mapNotNull null
                         if (!s.completed || w.endedAt == null) return@mapNotNull null
                         Insights.SetForVolume(
-                            w.startedAt.toLocalDate().toEpochDay(), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.kind == "W",
+                            w.startedAt.toLocalDate().toEpochDay(), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.isWarmup,
                         )
                     }
                     val weekStart = Calc.mondayOf(java.time.LocalDate.now()).toEpochDay()
@@ -235,7 +236,7 @@ fun InsightsScreen(nav: Nav) {
                 } else {
                     // Best estimated 1RM per session for each weight × reps lift (RPE-adjusted when rated).
                     val perExercise = d.sets
-                        .filter { it.completed && it.kind != "W" && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
+                        .filter { it.completed && !it.isWarmup && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
                         .filter { d.exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
                         .filter { d.workouts[it.workoutId]?.endedAt != null }
                         .groupBy { it.exerciseId }
