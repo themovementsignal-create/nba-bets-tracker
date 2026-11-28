@@ -271,6 +271,8 @@ fun HomeScreen(nav: Nav) {
             SectionCard("Time to review your program") {
                 Text("Week ${review.weeksDone + 1} of this block", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 Muted("Running since ${fmtDay(review.startDay)}. After ${review.reviewWeeks} weeks it's worth a look: what's progressing, what's stalled, how you feel.")
+                Gap(8)
+                BigButton("Make a training report", onClick = { nav.go(Screen.Report) }, secondary = true)
                 Row {
                     TextButton(onClick = {
                         scope.launch {

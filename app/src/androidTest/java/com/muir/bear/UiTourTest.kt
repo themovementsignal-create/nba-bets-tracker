@@ -371,6 +371,11 @@ class UiTourTest {
             scrollTo("Copy as text")
             shot("weekly-bottom")
         }
+        openFromMore("Training report", "report") {
+            waitFor("Share report")
+            scrollTo("Preview")
+            shot("report-preview")
+        }
         openFromMore("Niggles", "niggles")
         openFromMore("Gear", "gear")
         openFromMore("Plate calculator & bars", "plates")

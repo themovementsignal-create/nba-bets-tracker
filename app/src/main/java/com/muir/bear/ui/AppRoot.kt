@@ -67,6 +67,7 @@ sealed interface Screen {
     data object Fuel : Screen
     data object Snacks : Screen
     data object FuelSettings : Screen
+    data object Report : Screen
 }
 
 enum class Tab(val label: String) { HOME("Today"), TRAIN("Train"), HISTORY("History"), MORE("More") }
@@ -220,5 +221,6 @@ private fun ScreenContent(s: Screen, nav: Nav) {
         Screen.Fuel -> FuelWeekScreen(nav)
         Screen.Snacks -> SnackListScreen(nav)
         Screen.FuelSettings -> FuelSettingsScreen(nav)
+        Screen.Report -> ReportScreen(nav)
     }
 }
