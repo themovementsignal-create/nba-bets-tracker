@@ -57,6 +57,25 @@ object Actions {
         wid
     }
 
+    /**
+     * A new exercise made from a picker (e.g. mid-session). If one with that name already exists
+     * it's reused (and brought back if archived), so a typo-free re-create never fails. Muscles
+     * are filled in from the name when it's a known exercise; details can be edited later.
+     */
+    suspend fun quickExercise(name: String, type: String, restSeconds: Int): Exercise {
+        val trimmed = name.trim().replace(Regex("\\s+"), " ")
+        dao.exerciseByName(trimmed)?.let { e ->
+            return if (e.archived) e.copy(archived = false).also { dao.updateExercise(it) } else e
+        }
+        val guess = com.muir.bear.data.MuscleData.lookup(trimmed)
+        val e = Exercise(
+            name = trimmed, type = type, restSeconds = restSeconds, isCustom = true,
+            muscles = guess?.primary?.joinToString(",").orEmpty(),
+            secondaryMuscles = guess?.secondary?.joinToString(",").orEmpty(),
+        )
+        return e.copy(id = dao.insertExercise(e))
+    }
+
     suspend fun addExercise(workoutId: Long, exercise: Exercise, sets: Int = if (exercise.type == ExerciseType.FLOORS) 1 else 3) {
         val existing = dao.sets(workoutId)
         val order = (existing.maxOfOrNull { it.exerciseOrder } ?: -1) + 1

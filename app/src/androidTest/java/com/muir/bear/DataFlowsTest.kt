@@ -2,6 +2,7 @@ package com.muir.bear
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.muir.bear.data.BodyWeight
+import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.SetKind
 import com.muir.bear.data.Setting
 import com.muir.bear.data.TemplateKind
@@ -112,6 +113,21 @@ class DataFlowsTest {
         // "Assisted" weights are stored as negative (help, not load).
         val b = dao.allWorkouts().single { it.name == "Import test B" }
         assertEquals(-20.0, dao.sets(b.id).single().weightKg!!, 1e-9)
+    }
+
+    @Test fun quickExerciseCreatesOnceAndBringsBackArchived() = runBlocking {
+        val made = Actions.quickExercise("  Assault   Bike ", ExerciseType.TIMED, 45)
+        assertEquals("Assault Bike", made.name)
+        assertEquals(ExerciseType.TIMED, made.type)
+        assertEquals(45, made.restSeconds)
+        assertTrue(made.isCustom)
+        // Same name again (any case): the same exercise, not a duplicate or a crash.
+        assertEquals(made.id, Actions.quickExercise("assault bike", ExerciseType.WEIGHT_REPS, 120).id)
+        // An archived one comes back instead of failing on the unique name.
+        dao.updateExercise(made.copy(archived = true))
+        val back = Actions.quickExercise("Assault Bike", ExerciseType.TIMED, 45)
+        assertEquals(made.id, back.id)
+        assertTrue(!back.archived && dao.exercise(made.id)?.archived == false)
     }
 
     @Test fun workoutFromTemplateToFinish() = runBlocking {

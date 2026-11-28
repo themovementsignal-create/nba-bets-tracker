@@ -490,6 +490,21 @@ class UiTourTest {
         shot("workout-imported-top")
         scrollTo("Superset A · with Plank")
         shot("workout-superset")
+
+        // An exercise that isn't in the library, made mid-session from the picker.
+        scrollTo("+ Add exercise")
+        tap("+ Add exercise")
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("Assault Bike")
+        compose.waitForIdle()
+        waitFor("Create \u201cAssault Bike\u201d")
+        shot("add-exercise-create")
+        tapInDialog("Create \u201cAssault Bike\u201d")
+        waitFor("New exercise")
+        shot("new-exercise-dialog")
+        tapInDialog("Add")
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("SEC").fetchSemanticsNodes().size >= 2 }
+        scrollTo("Assault Bike")
+        shot("workout-custom-exercise")
         scrollTo("Discard workout")
         tap("Discard workout")
         tapInDialog("Discard")
