@@ -161,7 +161,7 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
                         }
                     }
                 },
-                navigationIcon = { TextButton(onClick = { nav.back() }) { Text("‹", style = MaterialTheme.typography.headlineMedium) } },
+                navigationIcon = { BackButton { nav.back() } },
             )
         },
         // Rest and Finish at the bottom, where the thumb already is.

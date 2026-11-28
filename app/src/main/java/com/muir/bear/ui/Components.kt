@@ -2,6 +2,9 @@
 
 package com.muir.bear.ui
 
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.collectAsState
 import com.muir.bear.Graph
 import com.muir.bear.data.Pref
@@ -93,11 +96,26 @@ fun <T> Pref<T>.state(): T = Graph.dao.settingFlow(key).collectAsState(initial =
 fun AppTopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = {
-            if (onBack != null) TextButton(onClick = onBack) { Text("‹ Back", style = MaterialTheme.typography.titleMedium) }
-        },
+        navigationIcon = { if (onBack != null) BackButton(onBack) },
         actions = actions,
     )
+}
+
+/** The one back control: a chevron with a 48 dp target, used by every screen's top bar. */
+@Composable
+fun BackButton(onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.onSurface
+    androidx.compose.material3.IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = "Back" }) {
+        Canvas(Modifier.size(20.dp)) {
+            val w = 2.2.dp.toPx()
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width * 0.62f, size.height * 0.18f)
+                lineTo(size.width * 0.30f, size.height * 0.50f)
+                lineTo(size.width * 0.62f, size.height * 0.82f)
+            }
+            drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+    }
 }
 
 /**
