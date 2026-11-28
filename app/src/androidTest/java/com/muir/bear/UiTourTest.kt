@@ -373,6 +373,8 @@ class UiTourTest {
         }
         openFromMore("Training report", "report") {
             waitFor("Share report")
+            // The preview must hold the report itself, not an error.
+            compose.waitUntil(15_000) { compose.onAllNodes(hasText("# Bear training report", substring = true)).fetchSemanticsNodes().isNotEmpty() }
             scrollTo("Preview")
             shot("report-preview")
         }

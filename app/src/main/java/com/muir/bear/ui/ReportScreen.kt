@@ -47,6 +47,7 @@ import com.muir.bear.domain.BlockReport
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.ProgramReview
 import com.muir.bear.io.DataIO
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -74,7 +75,12 @@ fun ReportScreen(nav: Nav) {
     val start = if (weeks == 0) block?.let { LocalDate.ofEpochDay(it.startDay) } ?: end.minusWeeks(6).plusDays(1) else end.minusWeeks(weeks.toLong()).plusDays(1)
     LaunchedEffect(start, ask) {
         text = null
-        text = try { withContext(Dispatchers.IO) { buildReport(start, end, ask) } } catch (e: Exception) {
+        text = try {
+            withContext(Dispatchers.IO) { buildReport(start, end, ask) }
+        } catch (e: CancellationException) {
+            // The period changed (e.g. the block start loaded) or the screen closed: a newer run takes over.
+            throw e
+        } catch (e: Exception) {
             ErrorLog.log("REPORT", "Couldn't build the report", e); "Couldn't build the report: ${e.message}"
         }
     }
