@@ -441,7 +441,8 @@ private fun Big(value: String, label: String) {
 private fun Hypnogram(stages: List<Stage>) {
     if (stages.isEmpty()) return
     val colors = mapOf(
-        Stage.AWAKE to MaterialTheme.colorScheme.error,
+        // Being awake is normal, not an error: a light neutral, so red stays for destructive actions.
+        Stage.AWAKE to MaterialTheme.colorScheme.onSurfaceVariant,
         Stage.REM to MaterialTheme.colorScheme.tertiary,
         Stage.LIGHT to MaterialTheme.colorScheme.secondary,
         Stage.DEEP to MaterialTheme.colorScheme.primary,

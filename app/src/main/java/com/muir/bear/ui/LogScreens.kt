@@ -2,6 +2,18 @@
 
 package com.muir.bear.ui
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -58,15 +70,37 @@ internal fun weekStartMillis(): Long =
 
 @Composable
 fun DeletableRow(title: String, subtitle: String, onDelete: () -> Unit) {
+    // Delete is there but quiet: swipe the row left (or long-press it), then confirm.
+    // No red marks on everyday entries; red is kept for the confirm button.
     var confirm by remember { mutableStateOf(false) }
-    SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                Muted(subtitle)
-            }
-            TextButton(onClick = { confirm = true }) { Text("✕", color = MaterialTheme.colorScheme.error) }
+    val state = rememberSwipeToDismissBoxState()
+    LaunchedEffect(state.currentValue) {
+        if (state.currentValue == SwipeToDismissBoxValue.EndToStart) {
+            confirm = true
+            state.snapTo(SwipeToDismissBoxValue.Settled)
         }
     }
-    if (confirm) ConfirmDialog("Delete entry?", title, onConfirm = onDelete, onDismiss = { confirm = false })
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) { Text("Delete", color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.labelLarge) }
+        },
+    ) {
+        Box(
+            Modifier.combinedClickable(onClick = {}, onLongClick = { confirm = true }, onLongClickLabel = "Delete")
+                .semantics { customActions = listOf(CustomAccessibilityAction("Delete") { confirm = true; true }) },
+        ) {
+            SectionCard {
+                Column {
+                    Text(title, style = MaterialTheme.typography.bodyLarge)
+                    Muted(subtitle)
+                }
+            }
+        }
+    }
+    if (confirm) ConfirmDialog("Delete entry?", title, onConfirm = { confirm = false; onDelete() }, onDismiss = { confirm = false })
 }
