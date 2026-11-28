@@ -1,6 +1,8 @@
 package com.muir.bear
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityNodeInfo
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.compose.ui.semantics.Role
@@ -54,8 +56,27 @@ class UiTourTest {
 
     private var shotIndex = 0
 
+    /**
+     * On slow CI emulators the system launcher sometimes stops responding and Android shows an
+     * "isn't responding" dialog over the app. That's the emulator, not Bear: tap its "Wait" so
+     * screenshots show the app. Only a system window that says "isn't responding" is touched.
+     */
+    private fun dismissSystemAnrDialog() {
+        val ua = InstrumentationRegistry.getInstrumentation().uiAutomation
+        ua.serviceInfo = ua.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        for (w in ua.windows) {
+            val root = w.root ?: continue
+            if (root.packageName?.toString() != "android") continue
+            if (root.findAccessibilityNodeInfosByText("isn't responding").isEmpty()) continue
+            root.findAccessibilityNodeInfosByText("Wait").forEach { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+            Log.i("UiTour", "Dismissed a system 'isn't responding' dialog")
+            Thread.sleep(500)
+        }
+    }
+
     private fun shot(name: String) {
         compose.waitForIdle()
+        runCatching { dismissSystemAnrDialog() }
         Thread.sleep(400)
         val bmp: Bitmap? = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "screens").apply { mkdirs() }
