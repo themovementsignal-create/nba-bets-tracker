@@ -142,40 +142,46 @@ private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen:
     val pulse = if (hot) 1f + 0.12f * withinSecond * withinSecond else 1f
     val primary = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(18.dp)
+    // Work (the "on" part of a timed set) is bronze-tinted with a bronze clock; rest stays dark.
+    val work = r.work
     Column(
         Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            .clip(shape).background(Color(0xFF141413)).border(1.dp, primary.copy(alpha = 0.25f), shape)
+            .clip(shape)
+            .background(if (work) primary.copy(alpha = 0.14f) else Color(0xFF141413))
+            .border(if (work) 1.5.dp else 1.dp, primary.copy(alpha = if (work) 0.9f else 0.25f), shape)
             .clickable { onOpen() }
-            .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (r.work) "Go" else "Rest", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                color = if (r.work) primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = if (r.work) FontWeight.SemiBold else null,
+                if (work) "WORK" else "REST", Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold,
+                color = if (work) primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (!r.work) listOf("−15 s" to -15, "+30 s" to 30).forEach { (label, d) ->
-                TextButton(onClick = { RestTimer.adjust(context, d) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(label, style = MaterialTheme.typography.labelMedium) }
-            }
-            TextButton(onClick = { RestTimer.skip(context) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Text(if (r.work) "Done" else "Skip rest", style = MaterialTheme.typography.labelMedium)
-            }
-            if (r.work || r.upNext.isNotEmpty()) {
-                TextButton(onClick = { RestTimer.stop(context) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Stop", style = MaterialTheme.typography.labelMedium) }
-            }
+            val upcoming = if (work) (if (r.restSeconds > 0) "then rest ${fmtClock(r.restSeconds.toLong())}" else null) else nextLabel?.let { "Next: $it" }
+            upcoming?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         }
         Text(
             fmtClock(secs),
             Modifier.align(Alignment.CenterHorizontally).graphicsLayer { scaleX = pulse; scaleY = pulse }.testTag("shotClock"),
             style = MaterialTheme.typography.displayMedium,
-            color = if (hot) primary else MaterialTheme.colorScheme.onSurface,
+            color = if (hot || work) primary else MaterialTheme.colorScheme.onSurface,
         )
-        Box(Modifier.padding(end = 10.dp, top = 6.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
             Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(primary))
         }
-        (if (r.work) (if (r.restSeconds > 0) "Then rest ${fmtClock(r.restSeconds.toLong())}" else null) else nextLabel)?.let {
-            Gap(8)
-            Text(if (r.work) it else "Next: $it", Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Gap(12)
+        // Gym-floor sized: every action is a full-height button, not a small link.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val mod = Modifier.weight(1f).heightIn(min = 48.dp)
+            val pad = PaddingValues(horizontal = 4.dp)
+            if (!work) listOf("−15 s" to -15, "+30 s" to 30).forEach { (label, d) ->
+                OutlinedButton(onClick = { RestTimer.adjust(context, d) }, mod, contentPadding = pad) { Text(label, maxLines = 1) }
+            }
+            FilledTonalButton(onClick = { RestTimer.skip(context) }, mod, contentPadding = pad) { Text(if (work) "Done" else "Skip", maxLines = 1) }
+            if (work || r.upNext.isNotEmpty()) {
+                OutlinedButton(onClick = { RestTimer.stop(context) }, mod, contentPadding = pad) { Text("Stop", maxLines = 1) }
+            }
         }
     }
 }

@@ -251,6 +251,10 @@ fun LineChart(
         Muted("No data yet", modifier.padding(vertical = 16.dp))
         return
     }
+    if (all.map { it.first }.distinct().size < 2) {
+        Muted("One entry so far. The trend line appears after the next one.", modifier.padding(vertical = 16.dp))
+        return
+    }
     val xs = all.map { it.first }
     val ys = all.map { it.second } + listOfNotNull(targetY)
     val minX = xs.min()

@@ -108,6 +108,7 @@ fun SupplementsScreen(nav: Nav) {
             }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = s.id in taken, onCheckedChange = null)
+                    HGap(12)
                     Text(s.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     if (edit) DangerTextButton("Remove") { scope.launch { dao.updateSupplement(s.copy(active = false)) } }
                     else TextButton(onClick = { pickFor = s }) {

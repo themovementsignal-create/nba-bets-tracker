@@ -90,7 +90,7 @@ fun personalRecords(type: String, history: List<SetWithTime>): List<PrLine> {
         }
         else -> {
             best("Estimated 1RM", { Calc.epley(it.weightKg ?: 0.0, it.reps ?: 0) }) {
-                "${Calc.fmt(Calc.epley(it.set.weightKg ?: 0.0, it.set.reps ?: 0))} kg (${describeSet(type, it.set)})"
+                "${Calc.fmt(halfKg(Calc.epley(it.set.weightKg ?: 0.0, it.set.reps ?: 0)))} kg (${describeSet(type, it.set)})"
             }
             if (type == ExerciseType.WEIGHT_REPS) {
                 // Only from sets you rated: the RTS chart accounts for reps left in the tank.
@@ -375,7 +375,12 @@ fun ExerciseDetailScreen(exerciseId: Long, nav: Nav) {
                 SectionCard("Personal records") {
                     val prs = personalRecords(type, history)
                     if (prs.isEmpty()) Muted("No completed sets yet.")
-                    prs.forEach { StatLine(it.label, "${it.value} · ${fmtDate(it.date)}") }
+                    prs.forEachIndexed { i, pr ->
+                        // Stacked, so long labels and values never squeeze each other.
+                        if (i > 0) Gap(10)
+                        Muted(pr.label)
+                        Text("${pr.value} · ${fmtDate(pr.date)}", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
             item {
