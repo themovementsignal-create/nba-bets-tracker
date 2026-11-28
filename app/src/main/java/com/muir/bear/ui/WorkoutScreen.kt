@@ -2,6 +2,9 @@
 
 package com.muir.bear.ui
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import com.muir.bear.data.isWarmup
 import com.muir.bear.domain.setScore
 import com.muir.bear.domain.describeSet
@@ -150,7 +153,8 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
             TopAppBar(
                 title = {
                     Column {
-                        Text(w?.name ?: "Workout", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // The whole name (two lines if needed); the actions live in the bottom bar.
+                        Text(w?.name ?: "Workout", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (w != null) {
                             val lifted = sets.filter { it.completed }.sumOf { setVolume(allExercises[it.exerciseId]?.type ?: ExerciseType.WEIGHT_REPS, it) }
                             Muted(fmtClock((now - w.startedAt) / 1000) + if (lifted > 0) " · ${fmtVolume(lifted)} lifted" else "")
@@ -158,13 +162,22 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
                     }
                 },
                 navigationIcon = { TextButton(onClick = { nav.back() }) { Text("‹", style = MaterialTheme.typography.headlineMedium) } },
-                actions = {
-                    RestPill(rest, now) { showTimer = true }
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = { showFinish = true }, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Finish") }
-                    Spacer(Modifier.width(8.dp))
-                },
             )
+        },
+        // Rest and Finish at the bottom, where the thumb already is.
+        bottomBar = {
+            if (w != null) {
+                Row(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                        .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    RestPill(rest, now, Modifier.weight(1f)) { showTimer = true }
+                    Button(onClick = { showFinish = true }, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
+                        Text("Finish", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
         },
     ) { padding ->
         if (w == null) {
@@ -396,24 +409,16 @@ private sealed interface PickerTarget {
 
 /** Header pill: live countdown while resting, otherwise a clock to start a timer by hand. */
 @Composable
-private fun RestPill(rest: RestTimer.State?, now: Long, onClick: () -> Unit) {
+private fun RestPill(rest: RestTimer.State?, now: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val m = modifier.heightIn(min = 52.dp).testTag("restPill")
     if (rest != null) {
+        // Counting: the time left, bold, in the bronze-tinted container (WORK or rest).
         val left = ((rest.endAt - now + 999) / 1000).coerceAtLeast(0)
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.testTag("restPill"),
-        ) {
-            Text(
-                "⏱ ${fmtClock(left)}",
-                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontWeight = FontWeight.Bold,
-            )
+        FilledTonalButton(onClick = onClick, modifier = m) {
+            Text("${if (rest.work) "Work" else "Rest"} ${fmtClock(left)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     } else {
-        TextButton(onClick = onClick, modifier = Modifier.testTag("restPill")) { Text("⏱", style = MaterialTheme.typography.titleLarge) }
+        OutlinedButton(onClick = onClick, modifier = m) { Text("⏱ Rest timer", style = MaterialTheme.typography.titleMedium) }
     }
 }
 

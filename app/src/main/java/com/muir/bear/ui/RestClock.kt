@@ -2,6 +2,8 @@
 
 package com.muir.bear.ui
 
+import androidx.compose.foundation.layout.Spacer
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -106,23 +108,9 @@ internal fun RestDivider(
     when {
         activeRest != null -> ShotClock(activeRest, now, nextLabel, onActiveClick)
         justBuzzed != null -> BuzzerFlash(justBuzzed, now, nextLabel)
-        else -> Box(
-            Modifier.fillMaxWidth().height(30.dp).clickable { onPlannedClick() },
-            contentAlignment = Alignment.Center,
-        ) {
-            val track = MaterialTheme.colorScheme.outlineVariant
-            Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-                drawLine(track, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 2f, cap = StrokeCap.Round)
-            }
-            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Text(
-                    fmtClock(exercise.restSeconds.toLong()),
-                    Modifier.padding(horizontal = 10.dp, vertical = 1.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (set.completed) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        // Planned rest isn't repeated between every set (it's in the exercise header and its menu):
+        // just a little air, so the list stays calm until a rest is actually running.
+        else -> Spacer(Modifier.fillMaxWidth().height(8.dp))
     }
 }
 
