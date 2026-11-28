@@ -165,8 +165,11 @@ suspend fun buildReport(start: LocalDate, end: LocalDate, askForNextBlock: Boole
     }
 
     // Finished strength workouts in the period, with their ticked sets.
-    val workouts = dao.allWorkouts().filter { it.endedAt != null && inRange(it.startedAt.toLocalDate()) }
-    val setsByWorkout = dao.allSets().filter { it.completed }.groupBy { it.workoutId }
+    val zone = java.time.ZoneId.systemDefault()
+    val from = start.atStartOfDay(zone).toInstant().toEpochMilli()
+    val to = end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val workouts = dao.finishedWorkoutsBetween(from, to)
+    val setsByWorkout = dao.completedSetsBetween(from, to).groupBy { it.workoutId }
     val sessions = workouts.sortedBy { it.startedAt }.map { w ->
         val done = setsByWorkout[w.id].orEmpty().sortedWith(compareBy({ it.exerciseOrder }, { it.setIndex }))
             .groupBy { it.exerciseOrder to it.exerciseId }

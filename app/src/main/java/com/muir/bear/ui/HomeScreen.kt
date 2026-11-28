@@ -540,12 +540,14 @@ private fun KeyLiftsCard(liftsSetting: String?, workoutCount: Int, nav: Nav) {
     var sets by remember { mutableStateOf<List<WorkoutSet>>(emptyList()) }
     var exercises by remember { mutableStateOf<Map<Long, Exercise>>(emptyMap()) }
     var workoutDays by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
-    LaunchedEffect(workoutCount) {
-        sets = dao.allSets()
-        exercises = dao.allExercises().associateBy { it.id }
-        workoutDays = dao.allWorkouts().filter { it.endedAt != null }.associate { it.id to it.startedAt.toLocalDate().toEpochDay() }
-    }
     val since = today() - 84
+    LaunchedEffect(workoutCount) {
+        // Only the last 12 weeks are charted, so only those are loaded.
+        val from = LocalDate.ofEpochDay(since).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        sets = dao.completedSetsBetween(from, Long.MAX_VALUE)
+        exercises = dao.allExercises().associateBy { it.id }
+        workoutDays = dao.finishedWorkoutsBetween(from, Long.MAX_VALUE).associate { it.id to it.startedAt.toLocalDate().toEpochDay() }
+    }
     val sessions = sets.asSequence()
         .filter { it.completed && !it.isWarmup && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
         .filter { exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
