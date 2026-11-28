@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# The one command to run before pushing: guardrails, Kotlin compile, all unit tests (~15 s warm).
+# The one command to run before pushing: guardrails, compile (app + emulator tests), all unit tests
+# (~15 s warm; the emulator tests themselves only run in CI's UI tour).
 #   bash ci/check.sh          guardrails + compile + unit tests
 #   bash ci/check.sh --lint   …plus Android lint against the baseline (slower, ~1 min)
 # Retries once if a download is rate-limited (Maven Central sometimes answers 429).
 set -u
 cd "$(dirname "$0")/.."
 bash ci/guardrails.sh || exit 1
-tasks=(compileDebugKotlin testDebugUnitTest)
+tasks=(compileDebugKotlin compileDebugAndroidTestKotlin testDebugUnitTest)
 [ "${1:-}" = "--lint" ] && tasks+=(lintDebug)
 log=$(mktemp)
 for attempt in 1 2 3; do
