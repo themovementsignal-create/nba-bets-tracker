@@ -1,5 +1,12 @@
 package com.muir.bear.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import com.muir.bear.data.Prefs
 import com.muir.bear.data.Pref
 import androidx.compose.foundation.layout.Column
@@ -26,22 +33,83 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(nav: Nav) {
     LogScaffold("Targets & settings", nav) {
-        item { SettingField("Bodyweight target (kg)", Prefs.BODYWEIGHT_TARGET) }
-        item { SettingField("Protein target minimum (g/day)", Prefs.PROTEIN_MIN) }
-        item { SettingField("Protein target maximum (g/day)", Prefs.PROTEIN_MAX) }
-        item { SettingField("Training sessions per month target", Prefs.MONTHLY_SESSION_TARGET) }
-        item { SettingField("NEAT sessions per week (minimum)", Prefs.NEAT_WEEKLY_SESSIONS) }
-        item { SettingField("NEAT session length (min)", Prefs.NEAT_SESSION_MIN) }
-        item { SettingField("Sleep need (hours a night)", Prefs.SLEEP_NEED) }
-        item { SettingField("Review program every (weeks)", Prefs.PROGRAM_REVIEW_WEEKS, ProgramReview.DEFAULT_WEEKS.toString()) }
-        item { ProgramBlockRow() }
         item {
-            TextButton(onClick = { nav.go(Screen.FuelSettings) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Fuel: rules, snack prompt, phase", Modifier.weight(1f))
-                Text("›")
+            SettingsGroup("Body") {
+                SettingRow("Bodyweight target", Prefs.BODYWEIGHT_TARGET, "kg")
+                SettingRow("Protein, minimum", Prefs.PROTEIN_MIN, "g a day")
+                SettingRow("Protein, maximum", Prefs.PROTEIN_MAX, "g a day")
             }
         }
-        item { Muted("Units are fixed: kg, km/m, °C.") }
+        item {
+            SettingsGroup("Training") {
+                SettingRow("Sessions a month", Prefs.MONTHLY_SESSION_TARGET, "")
+                SettingRow("NEAT sessions a week", Prefs.NEAT_WEEKLY_SESSIONS, "minimum")
+                SettingRow("NEAT session length", Prefs.NEAT_SESSION_MIN, "min")
+                SettingRow("Review program every", Prefs.PROGRAM_REVIEW_WEEKS, "weeks", ProgramReview.DEFAULT_WEEKS.toString())
+                ProgramBlockRow()
+            }
+        }
+        item {
+            SettingsGroup("Recovery") {
+                SettingRow("Sleep need", Prefs.SLEEP_NEED, "h a night")
+                LinkRow("Fuel", "Rules, snack prompt, phase") { nav.go(Screen.FuelSettings) }
+            }
+        }
+        item { Muted("Units are fixed: kg, km/m, °C.", Modifier.padding(horizontal = 4.dp)) }
+    }
+}
+
+/** A titled group of settings rows on one card, divided by hairlines. */
+@Composable
+private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+    SectionCard(title) { Column { content() } }
+}
+
+/**
+ * One setting: label on the left, value and unit on the right. Tap to change it in a small
+ * dialog (so nothing is edited by accident while scrolling).
+ */
+@Composable
+private fun SettingRow(label: String, pref: Pref<*>, unit: String, default: String = pref.defaultText) {
+    val dao = Graph.dao
+    val scope = rememberCoroutineScope()
+    val stored by dao.settingFlow(pref.key).collectAsState(initial = null)
+    val shown = stored?.takeIf { it.isNotBlank() } ?: default
+    var editing by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { editing = true }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f))
+        Text(shown, fontWeight = FontWeight.SemiBold)
+        if (unit.isNotEmpty()) { HGap(4); Muted(unit) }
+    }
+    if (editing) {
+        var text by remember { mutableStateOf(shown) }
+        val valid = Calc.parseNumber(text) != null
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text(label) },
+            text = { NumberField(text, { text = it }, unit.ifEmpty { label }, Modifier.fillMaxWidth()) },
+            confirmButton = {
+                TextButton(enabled = valid, onClick = {
+                    editing = false
+                    scope.launch { dao.putSetting(Setting(pref.key, text.trim())) }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun LinkRow(label: String, detail: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) { Text(label); Muted(detail) }
+        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -54,7 +122,7 @@ private fun ProgramBlockRow() {
     val weeks = Prefs.PROGRAM_REVIEW_WEEKS.state()
     val workouts by dao.workoutSummaries().collectAsState(initial = emptyList())
     val status = ProgramReview.status(start, workouts.lastOrNull()?.workout?.startedAt?.toLocalDate()?.toEpochDay(), today(), weeks, null)
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Current block")
             Muted(status?.let { "Since ${fmtDay(it.startDay)} · week ${it.weeksDone + 1} of ${it.reviewWeeks}" } ?: "Starts with your first workout")
@@ -67,17 +135,3 @@ private fun ProgramBlockRow() {
         }) { Text("Start new block") }
     }
 }
-
-@Composable
-private fun SettingField(label: String, pref: Pref<*>, default: String = pref.defaultText) {
-    val dao = Graph.dao
-    val scope = rememberCoroutineScope()
-    val value by dao.settingFlow(pref.key).collectAsState(initial = null)
-    var text by remember(value) { mutableStateOf(value ?: default) }
-    NumberField(text, {
-        text = it
-        if (Calc.parseNumber(it) != null) scope.launch { dao.putSetting(Setting(pref.key, it)) }
-    }, label, Modifier.fillMaxWidth())
-}
-
-// ---------- Venues ----------
