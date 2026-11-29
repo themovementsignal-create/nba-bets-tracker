@@ -1,5 +1,7 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.isWarmup
+import com.muir.bear.data.SetKind
 import androidx.room.withTransaction
 import com.muir.bear.Graph
 import com.muir.bear.data.Exercise
@@ -45,7 +47,7 @@ object Actions {
                     sets += WorkoutSet(
                         workoutId = wid, exerciseId = chosen.id, exerciseOrder = order, setIndex = i, target = te.target,
                         // Warm-up exercises: their sets are warm-ups (not counted for progress or PRs).
-                        kind = if (te.warmup) "W" else "",
+                        kind = if (te.warmup) SetKind.WARMUP else SetKind.NORMAL,
                         superset = te.superset,
                     )
                 }
@@ -53,6 +55,25 @@ object Actions {
             dao.insertSets(sets)
         }
         wid
+    }
+
+    /**
+     * A new exercise made from a picker (e.g. mid-session). If one with that name already exists
+     * it's reused (and brought back if archived), so a typo-free re-create never fails. Muscles
+     * are filled in from the name when it's a known exercise; details can be edited later.
+     */
+    suspend fun quickExercise(name: String, type: String, restSeconds: Int): Exercise {
+        val trimmed = name.trim().replace(Regex("\\s+"), " ")
+        dao.exerciseByName(trimmed)?.let { e ->
+            return if (e.archived) e.copy(archived = false).also { dao.updateExercise(it) } else e
+        }
+        val guess = com.muir.bear.data.MuscleData.lookup(trimmed)
+        val e = Exercise(
+            name = trimmed, type = type, restSeconds = restSeconds, isCustom = true,
+            muscles = guess?.primary?.joinToString(",").orEmpty(),
+            secondaryMuscles = guess?.secondary?.joinToString(",").orEmpty(),
+        )
+        return e.copy(id = dao.insertExercise(e))
     }
 
     suspend fun addExercise(workoutId: Long, exercise: Exercise, sets: Int = if (exercise.type == ExerciseType.FLOORS) 1 else 3) {
@@ -68,7 +89,7 @@ object Actions {
             WorkoutSet(
                 workoutId = workoutId, exerciseId = last.exerciseId, exerciseOrder = exerciseOrder,
                 setIndex = last.setIndex + 1, target = last.target, superset = last.superset,
-                kind = if (group.all { it.kind == "W" }) "W" else "",
+                kind = if (group.all { it.isWarmup }) SetKind.WARMUP else SetKind.NORMAL,
             )
         )
     }
@@ -149,28 +170,7 @@ object Actions {
     suspend fun previousSets(exerciseId: Long, workoutId: Long): List<WorkoutSet> {
         val h = dao.history(exerciseId, workoutId)
         val last = h.firstOrNull()?.set?.workoutId ?: return emptyList()
-        return h.filter { it.set.workoutId == last }.map { it.set }.filter { it.kind != "W" }
+        return h.filter { it.set.workoutId == last }.map { it.set }.filter { !it.isWarmup }
     }
 }
 
-/** "100 × 5", "+10 × 6", "45s", "80 kg × 20 m" etc. */
-fun describeSet(type: String, s: WorkoutSet): String {
-    val w = s.weightKg
-    return when (type) {
-        ExerciseType.TIMED -> buildString {
-            append("${s.seconds ?: 0}s")
-            if (w != null && w != 0.0) append(" @ ${Calc.fmt(w)} kg")
-        }
-        ExerciseType.LOAD_DISTANCE -> "${Calc.fmt(w ?: 0.0)} kg × ${Calc.fmt(s.distanceM ?: 0.0)} m"
-        ExerciseType.FLOORS -> "${Calc.fmt((s.seconds ?: 0) / 60.0)} min · ${s.reps ?: 0} floors"
-        ExerciseType.BODYWEIGHT -> {
-            val load = when {
-                w == null || w == 0.0 -> "BW"
-                w > 0 -> "+${Calc.fmt(w)}"
-                else -> Calc.fmt(w)
-            }
-            "$load × ${s.reps ?: 0}"
-        }
-        else -> "${Calc.fmt(w ?: 0.0)} × ${s.reps ?: 0}"
-    }
-}

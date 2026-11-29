@@ -93,7 +93,7 @@ fun ImportTemplatesScreen(nav: Nav) {
     LogScaffold("Import templates", nav) {
         item {
             SectionCard("From a file") {
-                Muted("A CSV (from any spreadsheet) or a JSON file. You'll see what it adds before anything is saved. Exercises are matched to your library by name; new ones are added for you.")
+                Muted("Add sessions from a CSV or JSON file. You'll see them before anything is saved.")
                 Gap(12)
                 BigButton("Choose file…", enabled = !busy, onClick = { pick.launch(arrayOf("text/*", "application/json", "application/*", "*/*")) })
                 Gap(8)
@@ -151,7 +151,9 @@ fun ImportTemplatesScreen(nav: Nav) {
             }
         }
         item {
-            SectionCard("Format") {
+            HowItWorks("File format") {
+                Muted("Exercises are matched to your library by name; new ones are added for you.")
+                Gap(6)
                 Muted("CSV: one row per exercise. Only template and exercise are needed; leave template blank to carry on the one above. Sets can be \"4\" or \"3x8-10\"; rest \"90\", \"90s\" or \"2:00\"; type weight, bodyweight, timed or distance; superset a letter (exercises sharing one are done back to back); warmup yes for prep work.")
                 Gap(6)
                 SelectionContainer {

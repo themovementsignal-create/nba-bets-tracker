@@ -1,5 +1,7 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
+import com.muir.bear.data.isWarmup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,7 +58,7 @@ fun InsightsScreen(nav: Nav) {
     val summaries by dao.workoutSummaries().collectAsState(initial = emptyList())
     val activities by dao.activities().collectAsState(initial = emptyList())
     val sleeps by dao.sleeps().collectAsState(initial = emptyList())
-    val sleepNeed = Calc.parseNumber(dao.settingFlow(Settings.SLEEP_NEED).collectAsState(initial = null).value) ?: 8.0
+    val sleepNeed = Prefs.SLEEP_NEED.state()
     val hrv by dao.hrvReadings().collectAsState(initial = emptyList())
     var data by remember { mutableStateOf<InsightData?>(null) }
     LaunchedEffect(Unit) {
@@ -90,7 +92,7 @@ fun InsightsScreen(nav: Nav) {
                     StatLine("Fitness (6-week trend)", last.fitness.roundToInt().toString(), MaterialTheme.colorScheme.primary)
                     StatLine("Fatigue (last week or so)", last.fatigue.roundToInt().toString())
                     StatLine("Form (fitness − fatigue)", last.form.roundToInt().toString())
-                    Muted("Load = session RPE × minutes. Fitness builds and fades slowly; fatigue rises and clears within days. Banister's model, as used by TrainingPeaks.")
+                    HowItWorks { Muted("Load = session RPE × minutes. Fitness builds and fades slowly; fatigue rises and clears within days. Banister's model, as used by TrainingPeaks.") }
                 }
             }
         }
@@ -107,7 +109,7 @@ fun InsightsScreen(nav: Nav) {
                         val e = d.exercises[s.exerciseId] ?: return@mapNotNull null
                         if (!s.completed || w.endedAt == null) return@mapNotNull null
                         Insights.SetForVolume(
-                            w.startedAt.toLocalDate().toEpochDay(), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.kind == "W",
+                            w.startedAt.toLocalDate().toEpochDay(), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.isWarmup,
                         )
                     }
                     val weekStart = Calc.mondayOf(java.time.LocalDate.now()).toEpochDay()
@@ -135,7 +137,8 @@ fun InsightsScreen(nav: Nav) {
                             }
                         }
                         Gap(4)
-                        Muted("Working sets at RPE 7+ (or not rated). Main muscle = 1, also works = ½. Research suggests about 10–20 a week per muscle for growth; fewer still maintains strength. Bar full at 20.")
+                        Muted("About 10–20 hard sets a week per muscle builds it; fewer maintains.")
+                        HowItWorks { Muted("Hard sets are working sets at RPE 7+ (or not rated). Main muscle counts 1, a muscle that also works counts ½. The bar is full at 20.") }
                     }
                 }
             }
@@ -157,7 +160,7 @@ fun InsightsScreen(nav: Nav) {
                     s14?.bedSpreadMin?.let { StatLine("Bedtime varies by", "± ${it.roundToInt()} min") }
                     s14?.wakeSpreadMin?.let { StatLine("Wake time varies by", "± ${it.roundToInt()} min") }
                     Gap(4)
-                    Muted("Debt = hours short of your need, summed over the week. Regular bed and wake times (within about ±30 min) support recovery as much as total hours. Set your need in Targets & settings.")
+                    HowItWorks { Muted("Debt is the hours short of your need, summed over the week. Regular bed and wake times (within about ±30 min) help recovery as much as total hours. Set your need in Targets & settings.") }
                 }
             }
         }
@@ -235,7 +238,7 @@ fun InsightsScreen(nav: Nav) {
                 } else {
                     // Best estimated 1RM per session for each weight × reps lift (RPE-adjusted when rated).
                     val perExercise = d.sets
-                        .filter { it.completed && it.kind != "W" && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
+                        .filter { it.completed && !it.isWarmup && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
                         .filter { d.exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
                         .filter { d.workouts[it.workoutId]?.endedAt != null }
                         .groupBy { it.exerciseId }

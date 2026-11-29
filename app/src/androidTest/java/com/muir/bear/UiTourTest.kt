@@ -1,6 +1,8 @@
 package com.muir.bear
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityNodeInfo
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.compose.ui.semantics.Role
@@ -54,8 +56,27 @@ class UiTourTest {
 
     private var shotIndex = 0
 
+    /**
+     * On slow CI emulators the system launcher sometimes stops responding and Android shows an
+     * "isn't responding" dialog over the app. That's the emulator, not Bear: tap its "Wait" so
+     * screenshots show the app. Only a system window that says "isn't responding" is touched.
+     */
+    private fun dismissSystemAnrDialog() {
+        val ua = InstrumentationRegistry.getInstrumentation().uiAutomation
+        ua.serviceInfo = ua.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        for (w in ua.windows) {
+            val root = w.root ?: continue
+            if (root.packageName?.toString() != "android") continue
+            if (root.findAccessibilityNodeInfosByText("isn't responding").isEmpty()) continue
+            root.findAccessibilityNodeInfosByText("Wait").forEach { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+            Log.i("UiTour", "Dismissed a system 'isn't responding' dialog")
+            Thread.sleep(500)
+        }
+    }
+
     private fun shot(name: String) {
         compose.waitForIdle()
+        runCatching { dismissSystemAnrDialog() }
         Thread.sleep(400)
         val bmp: Bitmap? = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "screens").apply { mkdirs() }
@@ -149,8 +170,9 @@ class UiTourTest {
         compose.onNodeWithTag("restPill").performClick()
         waitFor("Skip")
         shot("rest-timer-dialog")
-        tap("+15s")
-        tap("Skip")
+        // In the dialog: the inline shot clock has its own "Skip" button underneath.
+        tapInDialog("+15s")
+        tapInDialog("Skip")
 
         // Tick the last set, cut its rest short and hear the buzzer; then the exercise folds to one line.
         compose.onAllNodesWithText("✓")[2].performClick()
@@ -371,6 +393,17 @@ class UiTourTest {
             scrollTo("Copy as text")
             shot("weekly-bottom")
         }
+        openFromMore("Training report", "report") {
+            waitFor("Share report")
+            waitFor("sessions a week")
+            shot("report-glance")
+            // The text itself, behind "Show report text": it must be the report, not an error.
+            scrollTo("Show report text ›")
+            tap("Show report text ›")
+            compose.waitUntil(15_000) { compose.onAllNodes(hasText("# Bear training report", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            scrollTo("Hide report text")
+            shot("report-preview")
+        }
         openFromMore("Niggles", "niggles")
         openFromMore("Gear", "gear")
         openFromMore("Plate calculator & bars", "plates")
@@ -461,6 +494,29 @@ class UiTourTest {
         shot("workout-imported-top")
         scrollTo("Superset A · with Plank")
         shot("workout-superset")
+
+        // An exercise that isn't in the library, made mid-session from the picker.
+        scrollTo("+ Add exercise")
+        tap("+ Add exercise")
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("Assault Bike")
+        compose.waitForIdle()
+        waitFor("Create \u201cAssault Bike\u201d")
+        shot("add-exercise-create")
+        tapInDialog("Create \u201cAssault Bike\u201d")
+        waitFor("New exercise")
+        shot("new-exercise-dialog")
+        tapInDialog("Add")
+        // Wait for it to be saved and added to this workout (the list item may be off screen).
+        compose.waitUntil(15_000) {
+            kotlinx.coroutines.runBlocking {
+                val dao = com.muir.bear.Graph.dao
+                val e = dao.exerciseByName("Assault Bike")
+                e != null && dao.allSets().any { it.exerciseId == e.id && !it.completed }
+            }
+        }
+        compose.waitForIdle()
+        scrollTo("Assault Bike")
+        shot("workout-custom-exercise")
         scrollTo("Discard workout")
         tap("Discard workout")
         tapInDialog("Discard")

@@ -2,6 +2,8 @@
 
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
+import com.muir.bear.data.isWarmup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -114,13 +116,13 @@ fun HomeScreen(nav: Nav) {
     val gear by dao.gearWithWear().collectAsState(initial = emptyList())
     val supplements by dao.supplements().collectAsState(initial = emptyList())
     val suppLog by dao.supplementLog(today()).collectAsState(initial = emptyList())
-    val bwTarget = Calc.parseNumber(dao.settingFlow(Settings.BODYWEIGHT_TARGET).collectAsState(initial = "98").value) ?: 98.0
-    val proteinMin = dao.settingFlow(Settings.PROTEIN_MIN).collectAsState(initial = "160").value?.toIntOrNull() ?: 160
-    val monthTarget = dao.settingFlow(Settings.MONTHLY_SESSION_TARGET).collectAsState(initial = "7").value?.toIntOrNull() ?: 7
-    val neatTarget = dao.settingFlow(Settings.NEAT_WEEKLY_SESSIONS).collectAsState(initial = "3").value?.toIntOrNull() ?: 3
-    val programStart = dao.settingFlow(Settings.PROGRAM_START).collectAsState(initial = null).value?.toLongOrNull()
-    val reviewWeeks = dao.settingFlow(Settings.PROGRAM_REVIEW_WEEKS).collectAsState(initial = null).value?.toIntOrNull()
-    val reviewSnooze = dao.settingFlow(Settings.PROGRAM_REVIEW_SNOOZE).collectAsState(initial = null).value?.toLongOrNull()
+    val bwTarget = Prefs.BODYWEIGHT_TARGET.state()
+    val proteinMin = Prefs.PROTEIN_MIN.state()
+    val monthTarget = Prefs.MONTHLY_SESSION_TARGET.state()
+    val neatTarget = Prefs.NEAT_WEEKLY_SESSIONS.state()
+    val programStart = Prefs.PROGRAM_START.state()
+    val reviewWeeks = Prefs.PROGRAM_REVIEW_WEEKS.state()
+    val reviewSnooze = Prefs.PROGRAM_REVIEW_SNOOZE.state()
     val scope = rememberCoroutineScope()
 
     val todayDate = LocalDate.now()
@@ -151,7 +153,7 @@ fun HomeScreen(nav: Nav) {
     )
     // Readiness: plain call + reasons, from sleep, check-in, load and niggles.
     val hrv by dao.hrvReadings().collectAsState(initial = emptyList())
-    val sleepNeed = Calc.parseNumber(dao.settingFlow(Settings.SLEEP_NEED).collectAsState(initial = null).value) ?: 8.0
+    val sleepNeed = Prefs.SLEEP_NEED.state()
     val readiness = run {
         // Ignore "nights" under an hour (naps, tests, mistakes).
         val nights = sleeps.filter { it.wakeAt != null && it.wakeAt - it.bedAt >= 3_600_000L }.sortedByDescending { it.wakeAt }
@@ -271,6 +273,8 @@ fun HomeScreen(nav: Nav) {
             SectionCard("Time to review your program") {
                 Text("Week ${review.weeksDone + 1} of this block", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 Muted("Running since ${fmtDay(review.startDay)}. After ${review.reviewWeeks} weeks it's worth a look: what's progressing, what's stalled, how you feel.")
+                Gap(8)
+                BigButton("Make a training report", onClick = { nav.go(Screen.Report) }, secondary = true)
                 Row {
                     TextButton(onClick = {
                         scope.launch {
@@ -536,14 +540,16 @@ private fun KeyLiftsCard(liftsSetting: String?, workoutCount: Int, nav: Nav) {
     var sets by remember { mutableStateOf<List<WorkoutSet>>(emptyList()) }
     var exercises by remember { mutableStateOf<Map<Long, Exercise>>(emptyMap()) }
     var workoutDays by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
-    LaunchedEffect(workoutCount) {
-        sets = dao.allSets()
-        exercises = dao.allExercises().associateBy { it.id }
-        workoutDays = dao.allWorkouts().filter { it.endedAt != null }.associate { it.id to it.startedAt.toLocalDate().toEpochDay() }
-    }
     val since = today() - 84
+    LaunchedEffect(workoutCount) {
+        // Only the last 12 weeks are charted, so only those are loaded.
+        val from = LocalDate.ofEpochDay(since).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        sets = dao.completedSetsBetween(from, Long.MAX_VALUE)
+        exercises = dao.allExercises().associateBy { it.id }
+        workoutDays = dao.finishedWorkoutsBetween(from, Long.MAX_VALUE).associate { it.id to it.startedAt.toLocalDate().toEpochDay() }
+    }
     val sessions = sets.asSequence()
-        .filter { it.completed && it.kind != "W" && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
+        .filter { it.completed && !it.isWarmup && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
         .filter { exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
         .filter { (workoutDays[it.workoutId] ?: -1) >= since }
         .groupBy { it.exerciseId }

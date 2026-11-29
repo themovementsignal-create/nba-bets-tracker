@@ -1,0 +1,285 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
+package com.muir.bear.ui
+
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.TextButton
+import com.muir.bear.data.Prefs
+import com.muir.bear.data.get
+import com.muir.bear.data.isWarmup
+import com.muir.bear.domain.setScore
+import com.muir.bear.domain.describeSet
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.muir.bear.ErrorLog
+import com.muir.bear.Graph
+import com.muir.bear.data.SessionType
+import com.muir.bear.data.Settings
+import com.muir.bear.data.TemplateKind
+import com.muir.bear.domain.BlockReport
+import com.muir.bear.domain.Calc
+import com.muir.bear.domain.ProgramReview
+import com.muir.bear.io.DataIO
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+/**
+ * Training report for a period (this block, or the last 4/6/8/12 weeks), as text to share with
+ * Claude when planning the next block. See domain/BlockReport for what goes in.
+ */
+@Composable
+fun ReportScreen(nav: Nav) {
+    val dao = Graph.dao
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val blockStart = Prefs.PROGRAM_START.state()
+    val workouts by dao.workoutSummaries().collectAsState(initial = emptyList())
+    val block = ProgramReview.status(blockStart, workouts.lastOrNull()?.workout?.startedAt?.toLocalDate()?.toEpochDay(), today(), null, null)
+
+    // Period: 0 = this block, otherwise a number of weeks back from today.
+    var weeks by remember { mutableStateOf(0) }
+    var ask by remember { mutableStateOf(true) }
+    var result by remember { mutableStateOf<Pair<String, BlockReport.Highlights?>?>(null) }
+    var showText by remember { mutableStateOf(false) }
+    val end = LocalDate.now()
+    val start = if (weeks == 0) block?.let { LocalDate.ofEpochDay(it.startDay) } ?: end.minusWeeks(6).plusDays(1) else end.minusWeeks(weeks.toLong()).plusDays(1)
+    LaunchedEffect(start, ask) {
+        result = null
+        result = try {
+            withContext(Dispatchers.IO) {
+                val input = reportInput(start, end, ask)
+                BlockReport.build(input) to BlockReport.highlights(input)
+            }
+        } catch (e: CancellationException) {
+            // The period changed (e.g. the block start loaded) or the screen closed: a newer run takes over.
+            throw e
+        } catch (e: Exception) {
+            ErrorLog.log("REPORT", "Couldn't build the report", e); "Couldn't build the report: ${e.message}" to null
+        }
+    }
+    val text = result?.first
+    val fileName = "bear-report-$start-to-$end.md"
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        val t = text
+        if (uri != null && t != null) scope.launch {
+            val ok = runCatching { withContext(Dispatchers.IO) { DataIO.writeToUri(context, uri, t) } }
+                .onFailure { ErrorLog.log("REPORT", "Save failed", it) }.isSuccess
+            Toast.makeText(context, if (ok) "Saved" else "Couldn't save", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LogScaffold("Training report", nav) {
+        item {
+            // One row of periods; the dates underneath say exactly what's included.
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val options = listOf(0 to (if (block != null) "Block" else "6 wk")) + listOf(4, 6, 8, 12).map { it to "$it wk" }
+                options.forEach { (w, label) ->
+                    FilterChip(selected = weeks == w, onClick = { weeks = w }, label = { Text(label, maxLines = 1) })
+                }
+            }
+            Muted("${fmtDay(start.toEpochDay())} – ${fmtDay(end.toEpochDay())}" + if (weeks == 0 && block != null) " · week ${block.weeksDone + 1} of this block" else "")
+        }
+        item {
+            SectionCard("At a glance") {
+                val h = result?.second
+                if (result == null) Muted("Putting it together…")
+                else if (h == null) Muted(text.orEmpty())
+                else {
+                    Row {
+                        GlanceNumber("%.1f".format(h.sessionsPerWeek), "sessions a week", Modifier.weight(1f))
+                        GlanceNumber(
+                            h.bestGain?.let { "+${it.second}%" } ?: "–",
+                            h.bestGain?.first ?: "no gain to show yet",
+                            Modifier.weight(1f),
+                            accent = h.bestGain != null,
+                        )
+                    }
+                    Gap(10)
+                    StatLine("Stalled", h.stalled?.let { "${it.first}, ${it.second} sessions" } ?: "Nothing")
+                    StatLine("Sleep", h.sleepHours?.let { "%.1f h a night".format(it) } ?: "Not logged")
+                    StatLine("Sessions", "${h.sessions} in ${"%.1f".format(h.weeks)} weeks")
+                }
+            }
+        }
+        item {
+            val t = text
+            BigButton("Share report", enabled = t != null, onClick = {
+                if (t != null) {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Bear training report, $start to $end")
+                        putExtra(Intent.EXTRA_TEXT, t)
+                    }
+                    context.startActivity(Intent.createChooser(send, "Share report"))
+                }
+            })
+            Gap(8)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Copy", enabled = t != null, secondary = true, modifier = Modifier.weight(1f), onClick = {
+                    if (t != null) {
+                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Bear training report", t))
+                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                    }
+                })
+                BigButton("Save file…", enabled = t != null, secondary = true, modifier = Modifier.weight(1f), onClick = { save.launch(fileName) })
+            }
+            Gap(4)
+            Muted("Share it to the Claude app to review this block and plan the next one.")
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ask for the next block")
+                    Muted("Ends with a request to plan the next block, in a format Bear can import.")
+                }
+                Switch(checked = ask, onCheckedChange = { ask = it })
+            }
+        }
+        item {
+            TextButton(onClick = { showText = !showText }, enabled = text != null) {
+                Text(if (showText) "Hide report text" else "Show report text ›")
+            }
+            if (showText && text != null) {
+                SectionCard {
+                    SelectionContainer {
+                        Text(text, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A big number with a small label under it. */
+@Composable
+private fun GlanceNumber(value: String, label: String, modifier: Modifier = Modifier, accent: Boolean = false) {
+    Column(modifier) {
+        Text(value, style = MaterialTheme.typography.headlineMedium, color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        Muted(label)
+    }
+}
+
+/** The report's text for [start]..[end]. */
+suspend fun buildReport(start: LocalDate, end: LocalDate, askForNextBlock: Boolean): String =
+    BlockReport.build(reportInput(start, end, askForNextBlock))
+
+/** Gathers everything for [start]..[end] from the database (shared by the text and the summary). */
+suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boolean): BlockReport.Input {
+    val dao = Graph.dao
+    val exercises = dao.allExercises().associateBy { it.id }
+    val inRange = { day: LocalDate -> day in start..end }
+
+    // The program: strength templates in order, plus activity days.
+    val templateExercises = dao.allTemplateExercises().groupBy { it.templateId }
+    val plans = dao.allTemplates().sortedBy { it.sortOrder }.map { t ->
+        BlockReport.Plan(
+            name = t.name,
+            notes = t.notes,
+            activity = t.kind == TemplateKind.ACTIVITY,
+            items = templateExercises[t.id].orEmpty().sortedBy { it.position }.mapNotNull { te ->
+                val e = exercises[te.exerciseId] ?: return@mapNotNull null
+                BlockReport.PlanItem(e.name, te.sets, te.target, e.restSeconds, te.superset, te.warmup)
+            },
+        )
+    }
+
+    // Finished strength workouts in the period, with their ticked sets.
+    val zone = java.time.ZoneId.systemDefault()
+    val from = start.atStartOfDay(zone).toInstant().toEpochMilli()
+    val to = end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val workouts = dao.finishedWorkoutsBetween(from, to)
+    val setsByWorkout = dao.completedSetsBetween(from, to).groupBy { it.workoutId }
+    val sessions = workouts.sortedBy { it.startedAt }.map { w ->
+        val done = setsByWorkout[w.id].orEmpty().sortedWith(compareBy({ it.exerciseOrder }, { it.setIndex }))
+            .groupBy { it.exerciseOrder to it.exerciseId }
+            .mapNotNull { (key, sets) ->
+                val e = exercises[key.second] ?: return@mapNotNull null
+                BlockReport.DoneExercise(
+                    name = e.name,
+                    type = e.type,
+                    muscles = Calc.tags(e.muscles).toList(),
+                    secondary = Calc.tags(e.secondaryMuscles).toList(),
+                    sets = sets.map { s -> BlockReport.DoneSet(describeSet(e.type, s), setScore(e.type, s), s.rpe, s.isWarmup, s.kind) },
+                )
+            }
+        BlockReport.Session(
+            day = w.startedAt.toLocalDate(),
+            name = w.name,
+            minutes = w.endedAt?.let { ((it - w.startedAt) / 60_000).toInt() },
+            rpe = w.rpe,
+            notes = w.notes,
+            exercises = done,
+        )
+    }
+
+    val other = dao.allActivities().filter { inRange(it.startedAt.toLocalDate()) }.map { a ->
+        val extra = listOfNotNull(
+            a.steps.takeIf { it > 0 }?.let { "$it steps" },
+            a.floors.takeIf { it > 0 }?.let { "$it floors" },
+            a.notes.trim().takeIf { it.isNotEmpty() },
+        ).joinToString(" · ")
+        BlockReport.Other(a.startedAt.toLocalDate(), activityTitle(a), a.durationMin, a.rpe, extra)
+    } + dao.allSaunas().filter { inRange(it.at.toLocalDate()) }.map { s ->
+        val cold = if (s.coldContrast) " + cold ${s.coldMinutes} min" else ""
+        BlockReport.Other(s.at.toLocalDate(), SessionType.label(SessionType.SAUNA), s.rounds * s.minutesPerRound, null, "${s.rounds} × ${s.minutesPerRound} min at ${s.tempC} °C$cold")
+    }
+
+    val sleep = dao.allSleeps().filter { it.wakeAt != null && it.wakeAt - it.bedAt >= 3_600_000L }
+        .map { it.wakeAt!!.toLocalDate() to (it.wakeAt - it.bedAt) / 3_600_000.0 }
+    val proteins = dao.allProteins().groupBy { LocalDate.ofEpochDay(it.day) }.map { (d, l) -> d to l.sumOf { it.grams } }
+
+    return BlockReport.Input(
+            start = start,
+            end = end,
+            plans = plans,
+            sessions = sessions,
+            other = other,
+            sleepHours = sleep,
+            hrv = dao.allHrv().map { it.at.toLocalDate() to it.rmssdMs },
+            bodyweight = dao.allBodyweights().map { LocalDate.ofEpochDay(it.day) to it.kg },
+            bodyweightTarget = dao.get(Prefs.BODYWEIGHT_TARGET),
+            checkIns = dao.allCheckIns().map { BlockReport.CheckIn(LocalDate.ofEpochDay(it.day), it.sleep, it.soreness, it.energy) },
+            niggles = dao.allNiggles().map {
+                BlockReport.Niggle(it.at.toLocalDate(), (if (it.side == "Centre") "" else it.side + " ") + it.region.lowercase(), it.severity, it.notes)
+            },
+            steps = dao.dailySteps().first().map { LocalDate.ofEpochDay(it.day) to it.steps },
+            proteinPerDay = proteins,
+            proteinTarget = dao.get(Prefs.PROTEIN_MIN),
+            sessionsPerMonthTarget = dao.get(Prefs.MONTHLY_SESSION_TARGET),
+            askForNextBlock = askForNextBlock,
+    )
+}

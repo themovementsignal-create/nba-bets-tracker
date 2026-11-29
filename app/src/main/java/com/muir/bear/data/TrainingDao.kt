@@ -157,6 +157,21 @@ interface TrainingDao {
     @Query("SELECT * FROM workout_set")
     suspend fun allSets(): List<WorkoutSet>
 
+    /** Finished workouts that started in [from, to) (epoch millis), oldest first. */
+    @Query("SELECT * FROM workout WHERE endedAt IS NOT NULL AND startedAt >= :from AND startedAt < :to ORDER BY startedAt")
+    suspend fun finishedWorkoutsBetween(from: Long, to: Long): List<Workout>
+
+    /** Ticked sets of finished workouts that started in [from, to): loads only that window, not all history. */
+    @Query(
+        "SELECT s.* FROM workout_set s JOIN workout w ON w.id = s.workoutId " +
+            "WHERE s.completed = 1 AND w.endedAt IS NOT NULL AND w.startedAt >= :from AND w.startedAt < :to " +
+            "ORDER BY w.startedAt, s.exerciseOrder, s.setIndex"
+    )
+    suspend fun completedSetsBetween(from: Long, to: Long): List<WorkoutSet>
+
+    @Query("SELECT * FROM workout_set WHERE id = :id")
+    suspend fun setById(id: Long): WorkoutSet?
+
     @Insert
     suspend fun insertSet(s: WorkoutSet): Long
 

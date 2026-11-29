@@ -58,6 +58,16 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // Android Lint (built in): existing findings are recorded in lint-baseline.xml, so only new
+    // problems fail the build. Run with `bash ci/check.sh --lint`.
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        checkReleaseBuilds = false
+        // "A newer version exists" changes whenever a library ships, which would fail old commits.
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+    }
 }
 
 room {

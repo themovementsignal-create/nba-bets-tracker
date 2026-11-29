@@ -1,5 +1,7 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
+import com.muir.bear.data.get
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -67,6 +69,7 @@ sealed interface Screen {
     data object Fuel : Screen
     data object Snacks : Screen
     data object FuelSettings : Screen
+    data object Report : Screen
 }
 
 enum class Tab(val label: String) { HOME("Today"), TRAIN("Train"), HISTORY("History"), MORE("More") }
@@ -143,7 +146,7 @@ fun AppRoot() {
             // Just turned the alarm off, or stopped tracking: your morning check-ins (unless switched off).
             "morning" -> {
                 MainActivity.openRequest.value = null
-                if ((Graph.dao.setting(Settings.MORNING_AFTER_ALARM) ?: "1") == "1" && nav.stack.lastOrNull() != Screen.Morning) {
+                if (Graph.dao.get(Prefs.MORNING_AFTER_ALARM) && nav.stack.lastOrNull() != Screen.Morning) {
                     nav.go(Screen.Morning)
                 }
             }
@@ -220,5 +223,6 @@ private fun ScreenContent(s: Screen, nav: Nav) {
         Screen.Fuel -> FuelWeekScreen(nav)
         Screen.Snacks -> SnackListScreen(nav)
         Screen.FuelSettings -> FuelSettingsScreen(nav)
+        Screen.Report -> ReportScreen(nav)
     }
 }

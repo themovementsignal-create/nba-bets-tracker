@@ -1,0 +1,39 @@
+package com.muir.bear.domain
+
+import com.muir.bear.data.ExerciseType
+import com.muir.bear.data.SetKind
+import com.muir.bear.data.WorkoutSet
+import com.muir.bear.data.isWarmup
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SetMathTest {
+    private fun set(kg: Double? = null, reps: Int? = null, sec: Int? = null, m: Double? = null, kind: String = SetKind.NORMAL) =
+        WorkoutSet(workoutId = 1, exerciseId = 1, exerciseOrder = 0, setIndex = 0, weightKg = kg, reps = reps, seconds = sec, distanceM = m, kind = kind)
+
+    @Test fun scoresByType() {
+        assertEquals(116.67, Calc.round2(setScore(ExerciseType.WEIGHT_REPS, set(100.0, 5))), 1e-9)
+        assertEquals(100.0, setScore(ExerciseType.WEIGHT_REPS, set(100.0, 1)), 1e-9)
+        assertEquals(12.0, setScore(ExerciseType.BODYWEIGHT, set(0.0, 12)), 1e-9) // no load: reps
+        assertEquals(45.0, setScore(ExerciseType.TIMED, set(sec = 45)), 1e-9)
+        assertEquals(1600.0, setScore(ExerciseType.LOAD_DISTANCE, set(80.0, m = 20.0)), 1e-9)
+        assertEquals(0.0, setScore(ExerciseType.WEIGHT_REPS, set()), 1e-9) // empty set never counts
+    }
+
+    @Test fun describesByType() {
+        assertEquals("102.5 × 5", describeSet(ExerciseType.WEIGHT_REPS, set(102.5, 5)))
+        assertEquals("+10 × 6", describeSet(ExerciseType.BODYWEIGHT, set(10.0, 6)))
+        assertEquals("BW × 12", describeSet(ExerciseType.BODYWEIGHT, set(null, 12)))
+        assertEquals("-20 × 8", describeSet(ExerciseType.BODYWEIGHT, set(-20.0, 8)))
+        assertEquals("15s", describeSet(ExerciseType.TIMED, set(sec = 15)))
+        assertEquals("80 kg × 20 m", describeSet(ExerciseType.LOAD_DISTANCE, set(80.0, m = 20.0)))
+        assertEquals("10 min · 60 floors", describeSet(ExerciseType.FLOORS, set(reps = 60, sec = 600)))
+    }
+
+    @Test fun warmupFlag() {
+        assertTrue(set(kind = SetKind.WARMUP).isWarmup)
+        assertFalse(set(kind = SetKind.DROP).isWarmup)
+    }
+}

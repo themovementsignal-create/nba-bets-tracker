@@ -1,5 +1,6 @@
 package com.muir.bear.ui
 
+import com.muir.bear.data.Prefs
 import android.Manifest
 import android.app.NotificationManager
 import android.app.Activity
@@ -93,11 +94,11 @@ fun SleepScreen(nav: Nav) {
     val live by SleepTracker.state.collectAsState()
     val justFinished by SleepTracker.justFinished.collectAsState()
     val sleeps by dao.sleeps().collectAsState(initial = emptyList())
-    val alarmTime = dao.settingFlow(Settings.ALARM_TIME).collectAsState(initial = null).value ?: "06:30"
-    val alarmOn = (dao.settingFlow(Settings.ALARM_ON).collectAsState(initial = null).value ?: "1") == "1"
-    val window = dao.settingFlow(Settings.ALARM_WINDOW).collectAsState(initial = null).value?.toIntOrNull() ?: 30
-    val snoreOn = (dao.settingFlow(Settings.SNORE_ON).collectAsState(initial = null).value ?: "1") == "1"
-    val morningOn = (dao.settingFlow(Settings.MORNING_AFTER_ALARM).collectAsState(initial = null).value ?: "1") == "1"
+    val alarmTime = Prefs.ALARM_TIME.state()
+    val alarmOn = Prefs.ALARM_ON.state()
+    val window = Prefs.ALARM_WINDOW.state()
+    val snoreOn = Prefs.SNORE_ON.state()
+    val morningOn = Prefs.MORNING_AFTER_ALARM.state()
     val alarmSound by dao.settingFlow(Settings.ALARM_SOUND).collectAsState(initial = null)
     val ringing by WakeAlarm.ringing.collectAsState()
     val nextAlarm by WakeAlarm.next.collectAsState()
@@ -440,7 +441,8 @@ private fun Big(value: String, label: String) {
 private fun Hypnogram(stages: List<Stage>) {
     if (stages.isEmpty()) return
     val colors = mapOf(
-        Stage.AWAKE to MaterialTheme.colorScheme.error,
+        // Being awake is normal, not an error: a light neutral, so red stays for destructive actions.
+        Stage.AWAKE to MaterialTheme.colorScheme.onSurfaceVariant,
         Stage.REM to MaterialTheme.colorScheme.tertiary,
         Stage.LIGHT to MaterialTheme.colorScheme.secondary,
         Stage.DEEP to MaterialTheme.colorScheme.primary,
