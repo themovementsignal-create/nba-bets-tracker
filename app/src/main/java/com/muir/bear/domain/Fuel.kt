@@ -32,7 +32,7 @@ object FuelScore {
 
     data class Day(val applicable: Int, val hit: Int) {
         /** "5 of 6 most days": all but one rule counts as a good day. */
-        val goalMet: Boolean get() = applicable > 0 && hit >= applicable - 1
+        val goalMet: Boolean get() = hit > 0 && hit >= applicable - 1
     }
 
     /** Whether [rule] counts today. The shake rule doesn't apply on a rest day unless you ticked it. */

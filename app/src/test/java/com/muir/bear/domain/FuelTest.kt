@@ -70,6 +70,8 @@ class FuelTest {
         assertFalse(FuelScore.Day(6, 4).goalMet)
         assertTrue(FuelScore.Day(5, 4).goalMet)
         assertFalse(FuelScore.Day(0, 0).goalMet)
+        assertFalse("one rule left, and missed", FuelScore.Day(1, 0).goalMet)
+        assertTrue(FuelScore.Day(1, 1).goalMet)
         assertEquals(2, FuelScore.goodDays(listOf(FuelScore.Day(6, 6), FuelScore.Day(6, 3), FuelScore.Day(5, 4))))
     }
 
