@@ -197,7 +197,7 @@ fun ReportScreen(nav: Nav) {
 @Composable
 private fun GlanceNumber(value: String, label: String, modifier: Modifier = Modifier, accent: Boolean = false) {
     Column(modifier) {
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        BigNumber(value, MaterialTheme.typography.headlineMedium, color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
         Muted(label)
     }
 }

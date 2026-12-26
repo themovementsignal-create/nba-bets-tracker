@@ -320,7 +320,7 @@ private fun SummaryTile(label: String, value: String, modifier: Modifier) {
     Column(modifier.bentoSurface(glowFor(label)).padding(16.dp)) {
         CardLabel(label)
         Gap(6)
-        Text(value, style = MaterialTheme.typography.displaySmall)
+        BigNumber(value, MaterialTheme.typography.displaySmall)
     }
 }
 

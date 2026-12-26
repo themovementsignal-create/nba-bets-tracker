@@ -398,7 +398,7 @@ private fun LiveHeartRate(bpm: Double?) {
             Box(Modifier.size(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant))
         }
         HGap(12)
-        Text(bpm?.roundToInt()?.toString() ?: "–", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Light)
+        BigNumber(bpm?.roundToInt()?.toString() ?: "–", MaterialTheme.typography.displayMedium)
         HGap(6)
         Muted("bpm")
     }

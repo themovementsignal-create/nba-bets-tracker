@@ -358,7 +358,7 @@ fun HomeScreen(nav: Nav) {
                 Dashboard.Item.LIFTS -> item { KeyLiftsCard(liftsSetting, workouts.size, nav) }
                 Dashboard.Item.MONTH -> item {
                     SectionCard("Sessions this month") {
-                        Text("$monthSessions / $monthTarget", style = MaterialTheme.typography.displaySmall)
+                        BigNumber("$monthSessions / $monthTarget", MaterialTheme.typography.displaySmall)
                         Gap(8)
                         LinearProgressIndicator(progress = { (monthSessions.toFloat() / monthTarget).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         Gap(4)
@@ -598,7 +598,7 @@ private fun BentoTile(t: Tile, modifier: Modifier, onClick: () -> Unit) {
         if (t.value != null) {
             CountUp(t.value, { v -> if (t.decimals > 0) "%.${t.decimals}f".format(v) else "%,d".format(v.roundToInt()) }, big, from = t.from)
         } else {
-            Text(t.text ?: "–", style = if ((t.text?.length ?: 0) > 4) MaterialTheme.typography.headlineMedium else big, maxLines = 1)
+            BigNumber(t.text ?: "–", if ((t.text?.length ?: 0) > 4) MaterialTheme.typography.headlineMedium else big, maxLines = 1)
         }
         Text(t.unit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         Box(Modifier.weight(1f))

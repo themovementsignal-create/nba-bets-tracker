@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muir.bear.ErrorLog
 import com.muir.bear.Graph
@@ -142,7 +141,7 @@ fun JumpTestScreen(nav: Nav) {
                         val flight = (t1 - t0) / fps
                         val h = Calc.jumpHeightCm(flight)
                         Gap(8)
-                        Text("${"%.1f".format(h)} cm", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                        BigNumber("${"%.1f".format(h)} cm", MaterialTheme.typography.displaySmall)
                         Muted("Flight time ${(flight * 1000).roundToInt()} ms (${t1 - t0} frames)")
                         Gap(8)
                         BigButton("Save result", onClick = {

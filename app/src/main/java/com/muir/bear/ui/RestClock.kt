@@ -66,6 +66,7 @@ import com.muir.bear.Graph
 import com.muir.bear.data.Exercise
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.timer.RestTimer
+import com.muir.bear.ui.theme.numerals
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -165,7 +166,7 @@ private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen:
         Text(
             fmtClock(secs),
             Modifier.align(Alignment.CenterHorizontally).graphicsLayer { scaleX = pulse; scaleY = pulse }.testTag("shotClock"),
-            style = MaterialTheme.typography.displayMedium,
+            style = MaterialTheme.typography.displayMedium.numerals(),
             color = if (hot || work) primary else MaterialTheme.colorScheme.onSurface,
         )
         Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
@@ -236,7 +237,7 @@ fun RestTimerDialog(onDismiss: () -> Unit) {
                             drawArc(gold, -90f, 360f * fraction, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(fmtClock((remainingMs + 999) / 1000), style = MaterialTheme.typography.displayMedium)
+                            Text(fmtClock((remainingMs + 999) / 1000), style = MaterialTheme.typography.displayLarge.numerals())
                             Muted("of ${fmtClock(r.totalSeconds.toLong())}")
                         }
                     }

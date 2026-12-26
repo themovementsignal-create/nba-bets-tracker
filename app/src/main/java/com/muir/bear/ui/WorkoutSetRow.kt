@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.muir.bear.Graph
@@ -70,6 +71,7 @@ import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Rounds
 import kotlin.math.roundToInt
 import com.muir.bear.timer.RestTimer
+import com.muir.bear.ui.theme.numerals
 import kotlinx.coroutines.launch
 
 // Column widths shared by the header row and the set rows so everything lines up.
@@ -385,13 +387,13 @@ private fun SetInput(
     done: Boolean,
 ) {
     // Big and light, readable at arm's length.
-    val textStyle = MaterialTheme.typography.headlineSmall.copy(
+    val textStyle = MaterialTheme.typography.headlineSmall.numerals().copy(
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
-        fontWeight = FontWeight.Light,
+        baselineShift = BaselineShift(0.05f), // these digits sit a hair low in their line: centre them in the tile
     )
     val boxColor = if (done) MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainerHighest
-    val hintColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val hintColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
     BasicTextField(
         value = value,
         onValueChange = { v -> onChange(v.filter { it.isDigit() || it == '.' || it == ',' || it == '-' }) },

@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.muir.bear.Graph
@@ -87,9 +86,8 @@ private fun FuelTodayCard(nav: Nav) {
 
     SectionCard("Today") {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                "${day.hit} of ${day.applicable}",
-                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+            BigNumber(
+                "${day.hit} of ${day.applicable}", MaterialTheme.typography.displaySmall,
                 color = if (day.goalMet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
             HGap(10)
