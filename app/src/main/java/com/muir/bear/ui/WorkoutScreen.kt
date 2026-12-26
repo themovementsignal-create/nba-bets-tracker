@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -125,6 +125,8 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
     // The waiting one-liner showing its two buttons, and finished exercises opened again.
     var opened by remember { mutableStateOf<Long?>(null) }
     val reopened = remember { mutableStateListOf<Long>() }
+    // Done again after more work: folded, like the first time.
+    LaunchedEffect(blocks) { reopened.removeAll { id -> blocks.none { it.id == id && it.finished } } }
 
     /** Saves, even if you leave the page straight after the tap. */
     fun save(act: suspend () -> Unit) { scope.launch { withContext(NonCancellable) { act() } } }
@@ -215,12 +217,10 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
                         },
                     )
                 }
-                val first = inOrder.take(if (top == null) 0 else 1)
-                items(first, key = { it.id }) { b -> Open(b, drag.moving(b.id, this)) }
-                val waiting = inOrder.drop(first.size)
-                if (waiting.isNotEmpty()) heading("Up next")
-                items(waiting, key = { it.id }) { b -> Open(b, drag.moving(b.id, this)) }
-                if (done.isNotEmpty()) heading("Done")
+                // One run of items, heading included, so a card being dragged past the heading stays the same card.
+                val rows: List<WorkoutFlow.Block?> = if (top == null || inOrder.size < 2) inOrder else listOf(inOrder.first(), null) + inOrder.drop(1)
+                items(rows, key = { it?.id ?: "Up next" }) { b -> if (b == null) Heading("Up next") else Open(b, drag.moving(b.id, this)) }
+                if (done.isNotEmpty()) item(key = "Done") { Heading("Done") }
                 items(done, key = { it.id }) { b ->
                     Box(drag.moving(b.id, this)) {
                         if (b.id in reopened) BlockCard(b, of(b), active = false, runningId, canWait = false, acts) { reopened -= b.id }
@@ -319,7 +319,8 @@ private fun Progress(done: Int, all: Int) {
     }
 }
 
-private fun LazyListScope.heading(text: String) = item(key = text) { FinePrint(text, Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp)) }
+@Composable
+private fun Heading(text: String) = FinePrint(text, Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp))
 
 @Composable
 private fun NothingLeft(empty: Boolean) = Column(Modifier.fillMaxWidth().bentoSurface(MaterialTheme.colorScheme.primary).padding(16.dp)) {
@@ -335,8 +336,8 @@ private class BlockDrag(private val list: LazyListState, private val saved: () -
 
     fun order(ids: List<Long>): List<Long> = local?.let { l -> l.filter { it in ids } + ids.filter { it !in l } } ?: ids
 
-    /** Once the saved order has caught up, it's the one shown. */
-    fun caughtUp(ids: List<Long>) { if (key == null && local == ids) local = null }
+    /** The saved order has changed: from here on it's the one shown. */
+    fun caughtUp() { if (key == null) local = null }
 
     fun handle(id: Long): Modifier = Modifier.pointerInput(id) {
         detectDragGesturesAfterLongPress(
@@ -348,7 +349,7 @@ private class BlockDrag(private val list: LazyListState, private val saved: () -
     }
 
     /** The one being dragged floats above the others; the rest glide to their places. */
-    fun moving(id: Long, scope: androidx.compose.foundation.lazy.LazyItemScope): Modifier = when {
+    fun moving(id: Long, scope: LazyItemScope): Modifier = when {
         key == id -> Modifier.zIndex(1f).graphicsLayer { translationY = offset; shadowElevation = 24f; scaleX = 1.02f; scaleY = 1.02f }
         Motion.animateLists -> with(scope) { Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(420), fadeOutSpec = tween(160)) }
         else -> Modifier
@@ -395,6 +396,6 @@ private fun rememberBlockDrag(list: LazyListState, ids: List<Long>, onDrop: (Lis
     val saved by rememberUpdatedState(ids)
     val dropped by rememberUpdatedState(onDrop)
     val drag = remember(list) { BlockDrag(list, { saved }, { dropped(it) }) }
-    LaunchedEffect(ids) { drag.caughtUp(ids) }
+    LaunchedEffect(ids) { drag.caughtUp() }
     return drag
 }
