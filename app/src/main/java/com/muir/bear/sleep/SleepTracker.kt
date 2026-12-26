@@ -83,7 +83,7 @@ object SleepTracker {
         ContextCompat.startForegroundService(context, i)
     }
 
-    /** Changes (or turns off, with null) the alarm for a night that's already being tracked. */
+    /** Tells a night that's already being tracked about a changed alarm (null = none tonight). [WakeAlarm] rings it. */
     fun setAlarm(context: Context, alarmAt: Long?, windowMin: Int) {
         if (_state.value == null) return
         try {
@@ -214,7 +214,6 @@ class SleepTrackerService : Service() {
                 val updated = live.copy(alarmAt = alarmAt, windowMin = intent.getIntExtra("windowMin", live.windowMin))
                 SleepTracker._state.value = updated
                 SleepTracker.saveSession(this, updated)
-                if (alarmAt != null) WakeAlarm.schedule(this, alarmAt) else WakeAlarm.cancel(this)
                 Graph.scope.launch { Graph.dao.sleep(live.sleepId)?.let { Graph.dao.updateSleep(it.copy(alarmAt = alarmAt)) } }
                 updateNotification()
             }
@@ -246,8 +245,6 @@ class SleepTrackerService : Service() {
         SleepTracker._state.value = live
         SleepTracker.saveSession(this, live)
         enterForeground(listen)
-        // The alarm is held by Android itself, so it rings even if tracking is closed overnight.
-        if (alarmAt != null) WakeAlarm.schedule(this, alarmAt) else WakeAlarm.cancel(this)
         beginSensing(listen)
         Steps.sampleOnce(applicationContext) {}
     }
@@ -432,8 +429,9 @@ class SleepTrackerService : Service() {
 
     private fun finishNight() {
         val live = SleepTracker.state.value
-        // Awake: silence a ringing alarm, or cancel tonight's if you're up before it.
-        if (WakeAlarm.ringing.value) WakeAlarm.dismiss(this) else if (!WakeAlarm.isTest(this)) WakeAlarm.cancel(this)
+        // Awake: silence a ringing alarm, or skip this morning's if you're up before it.
+        if (WakeAlarm.ringing.value && !WakeAlarm.ringingTest) WakeAlarm.dismiss(this)
+        else if (live != null) WakeAlarm.stoppedTracking(this, live.startedAt)
         running = false
         handler.removeCallbacksAndMessages(null)
         sensorManager?.unregisterListener(motionListener)

@@ -17,9 +17,10 @@ class PrefsTest {
     }
 
     @Test fun switchesKeepTheirOldMeaning() {
-        // Alarm, snore and morning check-in: on unless "0". Fuel prompt: the same.
-        assertTrue(Prefs.ALARM_ON.parse(null))
-        assertFalse(Prefs.ALARM_ON.parse("0"))
+        // Snore, morning check-in and Fuel prompt: on unless "0". The alarm: off until you set it.
+        assertFalse(Prefs.ALARM_ON.parse(null))
+        assertTrue(Prefs.ALARM_ON.parse("1"))
+        assertTrue(Prefs.SNORE_ON.parse(null))
         assertTrue(Prefs.FUEL_PROMPT_ON.parse("1"))
         assertEquals("0", Prefs.SNORE_ON.format(false))
     }

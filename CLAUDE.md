@@ -28,7 +28,7 @@
 - `io/DataIO.kt`: backup/restore (every table, read from the database itself), CSV export, Strong import.
 - `ui/`: Compose screens, one file per screen (`Screen` + routing in `AppRoot.kt`; shared bits in `Components.kt`, `LogScreens.kt`). The workout screen is `WorkoutScreen` + `WorkoutSetRow` + `RestClock` + `WorkoutDialogs`. Screens read the DAO directly (no ViewModels).
 - `timer/`: rest timer service; timed sets run work → rest → next set by themselves. `Buzzer` plays the horn from `domain/Horn.kt`.
-- `sleep/`: overnight tracker and `WakeAlarm.kt` (AlarmManager.setAlarmClock, its own service; direct-boot aware, state in device-protected storage, so keep the Room database out of that path: `Graph.db` is lazy for this reason). YAMNet snore model in `assets/yamnet.tflite` (Apache-2.0).
+- `sleep/`: overnight tracker and `WakeAlarm.kt` (AlarmManager.setAlarmClock, its own service; direct-boot aware, state in device-protected storage, so keep the Room database out of that path: `Graph.db` is lazy for this reason). The alarm settings are the plan (`domain/AlarmPlan`); after changing them call `WakeAlarm.sync`, which copies the plan to that storage and has Android hold the next ring. The tracker never sets the alarm, it only rings it early or skips it when you're up. YAMNet snore model in `assets/yamnet.tflite` (Apache-2.0).
 - `steps/` pedometer · `hrv/` camera pulse (exposure locked once the finger is on) · `reminders/` supplement reminders (one exact alarm) · `fuel/` snack prompt alarm and Fuel store.
 
 ## Project facts

@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.muir.bear.ErrorLog
 import com.muir.bear.data.Settings
 import com.muir.bear.io.DataIO
+import com.muir.bear.sleep.WakeAlarm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -124,6 +125,7 @@ fun DataScreen(nav: Nav) {
                 val dir = java.io.File(context.filesDir, "backups").apply { mkdirs() }
                 java.io.File(dir, "before-restore-${System.currentTimeMillis()}.json").writeText(DataIO.backupJson())
                 val r = DataIO.restoreJson(text)
+                WakeAlarm.sync(context) // the backup has its own alarm settings
                 "Restored ${r.rows} rows across ${r.tables} tables."
             }
         }, onDismiss = { pendingRestore = null })

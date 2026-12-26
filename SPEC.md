@@ -54,6 +54,7 @@ Kotlin, Jetpack Compose, Material 3, Room (SQLite), Health Connect (Phase 3). Mi
 - [x] Sleep: tap at bed and wake, rate quality 1–5
 - [ ] Sleep tracking like Sleep Cycle: phone on the mattress, movement-based sleep stages, on-device YAMNet snore detection, smart alarm in a wake window, nightly score
 - [x] Bulletproof wake-up alarm: held by Android itself (rings even if tracking is closed), louder fallbacks, tracking resumes after being closed, alarm checks + test alarm
+- [ ] The alarm works like a clock app's: the switch, time and weekdays set it with Android straight away (with or without tracking), it sets the next one by itself, keeps its clock time when the clocks change or you travel, and the screen shows when it will ring
 - [ ] Morning screen after the alarm (or "Stop · I'm awake"): opens check-in, bodyweight, supplements and HRV on one screen (can be switched off on the Sleep screen)
 - [ ] Pedometer: daily steps from the phone's step counter
 - [ ] NEAT treadmill walks add their steps to the day: estimated from minutes × your pace, minus what the phone counted during the walk (database v6)

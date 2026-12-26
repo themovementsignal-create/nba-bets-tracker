@@ -46,6 +46,8 @@ object Settings {
     const val NEAT_TIMER_STEPS0 = "neat_timer_steps0"
     const val ALARM_TIME = "alarm_time"
     const val ALARM_ON = "alarm_on"
+    /** Weekdays the alarm rings on, as digits: 1 = Monday … 7 = Sunday. */
+    const val ALARM_DAYS = "alarm_days"
     const val ALARM_WINDOW = "alarm_window"
     const val SNORE_ON = "snore_on"
     const val ALARM_SOUND = "alarm_sound"
