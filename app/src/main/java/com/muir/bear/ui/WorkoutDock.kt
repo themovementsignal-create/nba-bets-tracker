@@ -226,24 +226,8 @@ private fun HowHard(ask: ToRate) {
     }
 }
 
-/** A small card that opens next to what was tapped, and closes on a tap anywhere else. */
-@Composable
-internal fun InfoCard(open: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    DropdownMenu(
-        expanded = open, onDismissRequest = onDismiss, shape = RoundedCornerShape(18.dp),
-        containerColor = Color(0xFF1F1E1C), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-    ) {
-        Column(Modifier.width(264.dp).padding(horizontal = 16.dp, vertical = 8.dp)) { content() }
-    }
-}
-
 /** A dotted line under a word: tap it for a short explanation. */
-private fun Modifier.dotted(color: Color) = drawBehind {
+internal fun Modifier.dotted(color: Color) = drawBehind {
     val y = size.height - 0.5.dp.toPx()
     drawLine(color.copy(alpha = 0.7f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 2.dp.toPx())))
 }
-
-/** The small, quiet text of the workout page. */
-@Composable
-internal fun FinePrint(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, align: TextAlign? = null) =
-    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = color, textAlign = align)

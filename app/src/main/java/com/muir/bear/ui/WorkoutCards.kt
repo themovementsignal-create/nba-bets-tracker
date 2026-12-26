@@ -391,7 +391,7 @@ internal fun TrendCard(e: Entry, open: Boolean, onDismiss: () -> Unit, onHistory
                 else -> "There isn't enough in the last 8 weeks to compare yet."
             },
         )
-        if (v.points.size > 1) Spark(v.points, today - LiftTrend.WEEKS * 7, today)
+        if (v.points.size > 1) TwelveWeeks(v.points, today - LiftTrend.WEEKS * 7, today)
         Gap(6)
         e.past.previous.firstOrNull()?.let { Fact("Last time", describeSet(e.type, it)) }
         if (e.target.isNotEmpty()) Fact("Target today", e.target)
@@ -414,24 +414,11 @@ private fun Fact(label: String, value: String) = Row(Modifier.fillMaxWidth().pad
     FinePrint(value, color = MaterialTheme.colorScheme.onSurface, align = TextAlign.End)
 }
 
-/** A thin line over time with a dot at the latest point. [from] and [to] are days, so gaps in training show as gaps. */
+/** The last 12 weeks in one small line. */
 @Composable
-private fun Spark(points: List<Pair<Long, Double>>, from: Long, to: Long) {
-    val line = MaterialTheme.colorScheme.primary
-    val dot = MaterialTheme.colorScheme.onSurface
+private fun TwelveWeeks(points: List<Pair<Long, Double>>, from: Long, to: Long) {
     Gap(8)
-    Canvas(Modifier.fillMaxWidth().height(44.dp).semantics { contentDescription = "The last 12 weeks" }) {
-        val lo = points.minOf { it.second }
-        val span = (points.maxOf { it.second } - lo).takeIf { it > 0 } ?: 1.0
-        val r = 2.5.dp.toPx()
-        fun at(p: Pair<Long, Double>) = Offset(
-            r + (size.width - 2 * r) * ((p.first - from).toFloat() / (to - from)).coerceIn(0f, 1f),
-            if (points.all { it.second == lo }) size.height / 2 else r + (size.height - 2 * r) * (1 - ((p.second - lo) / span).toFloat()),
-        )
-        val path = Path().apply { points.forEachIndexed { i, p -> at(p).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
-        drawPath(path, line, style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(dot, r, at(points.last()))
-    }
+    Spark(points, from, to, Modifier.fillMaxWidth().height(44.dp).semantics { contentDescription = "The last 12 weeks" })
     Row(Modifier.fillMaxWidth()) {
         val style = MaterialTheme.typography.labelSmall
         val c = MaterialTheme.colorScheme.onSurfaceVariant

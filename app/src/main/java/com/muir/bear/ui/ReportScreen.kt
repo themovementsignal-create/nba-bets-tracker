@@ -59,6 +59,7 @@ import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.Exercise
 import com.muir.bear.data.WorkoutSet
 import kotlinx.coroutines.CancellationException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -144,6 +145,30 @@ fun ReportScreen(nav: Nav) {
                 }
             }
         }
+        val h = result?.second
+        // One week is one bar, which says nothing.
+        if (h != null && h.sessions > 0 && h.weeks > 1) item {
+            SectionCard("Load by week") {
+                val activities by dao.activities().collectAsState(initial = emptyList())
+                val loads = trainingLoads(workouts.filter { it.workout.endedAt != null }, activities)
+                val first = Calc.mondayOf(start)
+                val weeks = generateSequence(first) { it.plusWeeks(1) }.takeWhile { it <= end }.toList()
+                BarChart(
+                    weeks.map { w -> loads.filter { it.first in maxOf(w.toEpochDay(), start.toEpochDay())..w.toEpochDay() + 6 }.sumOf { it.second }.toFloat() },
+                    weeks.map { "${it.dayOfMonth}/${it.monthValue}" }, value = { "%,d".format(it.roundToInt()) }, name = { "Week of ${fmtDay(weeks[it].toEpochDay())}" },
+                    soFar = true, replay = start, empty = "No rated sessions in this time.",
+                )
+            }
+        }
+        if (h != null && h.lifts.isNotEmpty()) item {
+            SectionCard("Lifts") {
+                h.lifts.take(8).forEach { l ->
+                    LiftRow(l.name, "${l.points.size} sessions", "%+d%%".format(l.pct), l.points, start.toEpochDay(), end.toEpochDay(), up = l.pct > 0)
+                }
+                Gap(4)
+                FinePrint("Best set, first session to last, for the exercises you did most.")
+            }
+        }
         item {
             val t = text
             BigButton("Share report", enabled = t != null, onClick = {
@@ -170,7 +195,7 @@ fun ReportScreen(nav: Nav) {
             Muted("Share it to the Claude app to review this block and plan the next one.")
         }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("Ask for the next block")
                     Muted("Ends with a request to plan the next block, in a format Bear can import.")

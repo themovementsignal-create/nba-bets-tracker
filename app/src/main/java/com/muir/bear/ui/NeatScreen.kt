@@ -166,7 +166,10 @@ fun StepsCard(steps: List<DailySteps>, sensor: Boolean, neatToday: Int = 0) {
         val values = days.map { d -> (steps.firstOrNull { it.day == d }?.steps ?: 0).toFloat() }
         Muted("7-day average: %,d".format(values.average().toInt()))
         Gap(6)
-        BarChart(values, days.map { LocalDate.ofEpochDay(it).dayOfWeek.name.take(2).lowercase().replaceFirstChar { c -> c.uppercase() } }, values.map { false })
+        BarChart(
+            values, days.map { LocalDate.ofEpochDay(it).dayOfWeek.name.take(1) }, value = { "%,d steps".format(it.toInt()) }, name = { fmtDay(days[it]) },
+            line = values.average().toFloat() to "avg", soFar = true,
+        )
         if (!sensor) Muted("This phone has no step counter.")
         else Muted("Counted by your phone while you carry it (needs the Physical activity permission).")
     }

@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.muir.bear.ErrorLog
 import com.muir.bear.Graph
+import com.muir.bear.ui.theme.BearColors
 import com.muir.bear.data.JumpTest
 import com.muir.bear.domain.Calc
 import kotlinx.coroutines.Dispatchers
@@ -155,7 +156,7 @@ fun JumpTestScreen(nav: Nav) {
         }
         if (tests.isNotEmpty()) item {
             SectionCard("Progress") {
-                LineChart(listOf(tests.map { it.at.toLocalDate().toEpochDay().toFloat() to it.heightCm.toFloat() }), listOf(MaterialTheme.colorScheme.primary))
+                TrendChart(listOf(ChartLine(tests.map { it.at.toLocalDate().toEpochDay().toFloat() to it.heightCm.toFloat() }.sortedBy { it.first }, BearColors.Data)), value = { "%.1f cm".format(it) })
             }
         }
         tests.forEach { t ->

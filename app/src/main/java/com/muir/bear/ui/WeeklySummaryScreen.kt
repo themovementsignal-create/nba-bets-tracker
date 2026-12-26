@@ -28,7 +28,9 @@ import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.SessionType
 import com.muir.bear.data.Settings
+import com.muir.bear.data.Activity
 import com.muir.bear.data.Workout
+import com.muir.bear.data.WorkoutSummary
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Dashboard
@@ -36,6 +38,7 @@ import com.muir.bear.domain.HrvTrend
 import com.muir.bear.domain.Insights
 import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Muscles
+import com.muir.bear.domain.Night
 import com.muir.bear.domain.setScore
 import java.time.LocalDate
 import java.time.ZoneId
@@ -107,7 +110,7 @@ fun WeeklySummaryScreen(nav: Nav) {
             val name = exercises[id]?.name ?: return@mapNotNull null
             when {
                 before == null -> "$name: first time, est. 1RM ${(best * 2).roundToInt() / 2.0} kg"
-                best > before * 1.005 -> "$name: new best est. 1RM ${(best * 2).roundToInt() / 2.0} kg (+${Calc.fmt(Calc.round2(best - before))})"
+                best > before * 1.005 -> "$name: new best est. 1RM ${(best * 2).roundToInt() / 2.0} kg (+${Calc.fmt((best * 2).roundToInt() / 2.0 - (before * 2).roundToInt() / 2.0)} kg)"
                 else -> null
             }
         }
@@ -166,14 +169,10 @@ fun WeeklySummaryScreen(nav: Nav) {
     val title = "Week of " + monday.format(DateTimeFormatter.ofPattern("d MMMM"))
     LogScaffold("Weekly summary", nav) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("This week" to 0, "Last week" to 1).forEach { (label, w) ->
-                    if (w == weeksBack) Button(onClick = {}, modifier = Modifier.weight(1f)) { Text(label) }
-                    else OutlinedButton(onClick = { weeksBack = w }, modifier = Modifier.weight(1f)) { Text(label) }
-                }
-            }
+            Segments(listOf("This week", "Last week"), weeksBack) { weeksBack = it }
         }
         item { Text(title, style = MaterialTheme.typography.titleLarge) }
+        item { WeekGlance(from, summaries, activities, remember(sleeps) { SleepNights.of(sleeps, ZoneId.systemDefault()) }, sleepNeed) }
         sections.forEach { s ->
             item {
                 SectionCard(s.title) { s.lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) } }
@@ -188,5 +187,34 @@ fun WeeklySummaryScreen(nav: Nav) {
             Gap(4)
             Muted("Paste it anywhere, for example into a chat with Claude when you review your program.")
         }
+    }
+}
+
+/** The week at a glance: three numbers, then each day's load and each night's sleep. */
+@Composable
+private fun WeekGlance(monday: Long, workouts: List<WorkoutSummary>, activities: List<Activity>, nights: List<Night>, need: Double) {
+    val days = (0L..6L).map { monday + it }
+    val loads = trainingLoads(workouts.filter { it.workout.endedAt != null }, activities)
+    val load = days.map { d -> loads.filter { it.first == d }.sumOf { it.second }.toFloat() }
+    val slept = days.map { d -> (nights.firstOrNull { it.day == d }?.hours ?: 0.0).toFloat() }
+    val sessions = workouts.count { it.workout.endedAt != null && it.workout.startedAt.toLocalDate().toEpochDay() in days } +
+        activities.count { (it.type == SessionType.CONDITIONING || it.type == SessionType.BASKETBALL) && it.startedAt.toLocalDate().toEpochDay() in days }
+    val letters = listOf("M", "T", "W", "T", "F", "S", "S")
+    SectionCard {
+        Figures(listOf(
+            Figure("Sessions", "$sessions"), Figure("Load", "%,d".format(load.sum().roundToInt())),
+            Figure("Sleep", slept.filter { it > 0 }.takeIf { it.isNotEmpty() }?.let { "%.1f h".format(it.average()) } ?: "–"),
+        ))
+        Gap(18)
+        Row {
+            Text("Load by day", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Insights.usualWeek(loads, monday)?.let { FinePrint("Usual week %,d".format(it.roundToInt())) }
+        }
+        Gap(6)
+        BarChart(load, letters, value = { "%,d".format(it.roundToInt()) }, name = { fmtDay(days[it]) }, replay = monday, empty = "No training logged.")
+        Gap(16)
+        Text("Sleep by night", style = MaterialTheme.typography.titleSmall)
+        Gap(6)
+        BarChart(slept, letters, value = { "%.1f h".format(it) }, name = { fmtDay(days[it]) }, line = need.toFloat() to "need ${Calc.fmt(need)}", replay = monday, empty = "No sleep logged.")
     }
 }

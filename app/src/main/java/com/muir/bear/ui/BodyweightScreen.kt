@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.muir.bear.Graph
+import com.muir.bear.ui.theme.BearColors
 import com.muir.bear.data.BodyWeight
 import com.muir.bear.domain.Calc
 import kotlinx.coroutines.launch
@@ -67,13 +68,13 @@ fun BodyweightScreen(nav: Nav) {
                     Gap(8)
                 }
                 val recent = points.filter { it.first >= today() - 90 }
-                LineChart(
-                    listOf(recent.map { it.first.toFloat() to it.second.toFloat() }, avg.filter { it.first >= today() - 90 }.map { it.first.toFloat() to it.second.toFloat() }),
-                    listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.primary),
-                    targetY = target.toFloat(),
-                    showPoints = true,
+                TrendChart(
+                    listOf(
+                        ChartLine(recent.map { it.first.toFloat() to it.second.toFloat() }, MaterialTheme.colorScheme.onSurfaceVariant, "Each day", LineLook.DOTS),
+                        ChartLine(avg.filter { it.first >= today() - 90 }.map { it.first.toFloat() to it.second.toFloat() }, BearColors.Data, "7-day average"),
+                    ),
+                    value = { "${Calc.fmt(Calc.round2(it.toDouble()))} kg" }, target = target.toFloat() to "Target ${Calc.fmt(target)}",
                 )
-                Muted("Grey: daily · Colour: 7-day average · Dashed: target (last 90 days)")
             }
         }
         items(entries, key = { it.id }) { b ->

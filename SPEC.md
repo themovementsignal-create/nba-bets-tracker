@@ -103,6 +103,13 @@ Methods from published exercise science, built into the app (no copied code). Ho
 - [ ] Sets logged as reps on a timed or distance exercise (old imports) show their reps, not "0 s" or "0 m"
 - [ ] One exercise under two names is joined, keeping every set: clear cases once by itself ("DB Row" and "Dumbbell Row"), any other from Edit exercise; imports find the one you have. Exercises logged the wrong way (metres or holds typed in as reps) are corrected once. A safety backup is made first
 
+### Charts and main screens (mock-up approved; tick once confirmed on the phone)
+- [ ] Every chart shares one look: thin line or slim bars, round numbers at the side, dates below, the target or usual named on the chart. It draws in once when it comes into view, and touching it (tap or slide) shows the exact value and date
+- [ ] Today: readiness as a ring of six parts (sleep, energy, soreness, load, HRV week, niggles) with the call in the middle; tap a part for why, its last weeks, and a way through. Load this week by day against a usual week; key lifts as one line each
+- [ ] A lift's page answers "am I getting better?" first: the number, the change on the 4 weeks before, the line over 4 weeks, 12 weeks, a year or everything with new highs ringed, then best set, sessions, hard sets a week, records and every session
+- [ ] Insights: the week in three dials (sleep against need, HRV against your normal range, fatigue against your average), then a chart each for HRV, sleep, bed and wake times, fitness and fatigue, load by week, hard sets per muscle and strength
+- [ ] Weekly summary and training report open with the picture (load, sleep, lifts), then the words
+
 ## Phase 4: Claude
 - [ ] Program review reminder: after a set number of weeks on a block (default 6), prompt a review
 - [ ] Chat that proposes program changes as a diff I approve (in-app API vs MCP connector: decide later)

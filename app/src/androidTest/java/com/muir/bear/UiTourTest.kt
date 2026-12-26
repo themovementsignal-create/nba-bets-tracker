@@ -293,8 +293,10 @@ class UiTourTest {
         tap("Exercises")
         scrollTo("Trap Bar Deadlift")
         tap("Trap Bar Deadlift")
-        waitFor("Personal records")
+        waitFor("Every session")
         shot("exercise-detail")
+        tap("All")
+        shot("exercise-detail-all")
         back()
 
         // ---- Second Session 1: Previous shows last time's numbers; beating them is a PR ----
@@ -487,7 +489,9 @@ class UiTourTest {
             back()
         }
         openFromMore("Insights", "insights") {
-            waitFor("Hard sets per muscle")
+            scrollTo("Fitness and fatigue")
+            shot("insights-load")
+            scrollTo("Hard sets per muscle")
             scrollTo("Strength trends")
             shot("insights-bottom")
         }
@@ -522,8 +526,12 @@ class UiTourTest {
         tab("Today")
         compose.waitForIdle()
         shot("home-filled-top")
+        // Tap one part of the ring for the reason behind its colour.
+        tap("Soreness")
+        shot("home-readiness-card")
+        back()
         scrollTo("Sessions this month")
-        scrollTo("Weekly load (RPE × minutes)")
+        scrollTo("Load this week")
         shot("home-filled-load")
         scrollTo("Sleep vs performance")
         shot("home-filled-bottom")

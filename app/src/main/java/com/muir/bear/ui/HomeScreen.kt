@@ -44,6 +44,8 @@ import com.muir.bear.domain.Dashboard
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,7 +77,8 @@ import com.muir.bear.domain.Readiness
 import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.ProgramReview
 import com.muir.bear.sleep.SleepTracker
-import com.muir.bear.domain.Strength
+import com.muir.bear.domain.LiftTrend
+import com.muir.bear.ui.theme.BearColors
 import com.muir.bear.domain.asLift
 import java.time.LocalDate
 import java.time.ZoneId
@@ -141,7 +144,6 @@ fun HomeScreen(nav: Nav) {
 
     // Weekly load = session RPE × minutes
     val loadItems = trainingLoads(workouts, activities)
-    val weeks = Calc.weekly(loadItems, todayDate, weeks = 8)
     val loadDays = Insights.carriedInto(Insights.fitnessFatigue(loadItems, today()), today())
 
     val todayProtein = proteins.filter { it.day == today() }.sumOf { it.grams }
@@ -157,23 +159,22 @@ fun HomeScreen(nav: Nav) {
     )
     // Readiness: plain call + reasons, from sleep, check-in, load and niggles.
     val hrv by dao.hrvReadings().collectAsState(initial = emptyList())
+    val hrvTrend = remember(hrv) { hrv.map { it.forTrend() } }
     val sleepNeed = Prefs.SLEEP_NEED.state()
     val readiness = run {
         val lastNight = nights.firstOrNull()?.takeIf { it.day == today() }
         val earlier = nights.filter { it.day < today() }.map { it.hours }
-        Readiness.assess(
-            Readiness.Inputs(
-                lastNightHours = lastNight?.hours,
-                typicalHours = Readiness.median(earlier.take(14)).takeIf { earlier.size >= 3 },
-                debtHours = Insights.sleepStats(nights, sleepNeed, today())?.debtHours,
-                energy = todaysCheckIn?.energy,
-                soreness = todaysCheckIn?.soreness,
-                form = Insights.form(loadDays),
-                hrv = HrvTrend.status(hrv.map { it.forTrend() }, today()),
-                niggles = niggles.filter { it.at >= System.currentTimeMillis() - 7 * 86_400_000L }
-                    .sortedByDescending { it.at }.distinctBy { it.region + it.side }
-                    .map { (if (it.side == "Centre") "" else it.side + " ").lowercase().replaceFirstChar { c -> c.uppercase() } + it.region.lowercase() to it.severity },
-            ),
+        Readiness.Inputs(
+            lastNightHours = lastNight?.hours,
+            typicalHours = Readiness.median(earlier.take(14)).takeIf { earlier.size >= 3 },
+            debtHours = Insights.sleepStats(nights, sleepNeed, today())?.debtHours,
+            energy = todaysCheckIn?.energy,
+            soreness = todaysCheckIn?.soreness,
+            form = Insights.form(loadDays),
+            hrv = HrvTrend.status(hrvTrend, today()),
+            niggles = niggles.filter { it.at >= System.currentTimeMillis() - 7 * 86_400_000L }
+                .sortedByDescending { it.at }.distinctBy { it.region + it.side }
+                .map { (if (it.side == "Centre") "" else it.side + " ").lowercase().replaceFirstChar { c -> c.uppercase() } + it.region.lowercase() to it.severity },
         )
     }
     val gearNudges = gear.mapNotNull { g -> gearNudge(g)?.let { "${g.gear.name}: $it" } }
@@ -249,11 +250,11 @@ fun HomeScreen(nav: Nav) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Column(Modifier.padding(top = 6.dp, bottom = 4.dp)) {
-                Text(todayDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Gap(10)
-                BearWordmark(fontSize = 36.sp)
-                Gap(2)
+            Column(Modifier.padding(top = 6.dp, bottom = 2.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    BearWordmark(Modifier.weight(1f), fontSize = 30.sp)
+                    FinePrint(todayDate.format(DateTimeFormatter.ofPattern("EEE d MMM")), Modifier.padding(bottom = 5.dp))
+                }
                 BearMotto()
             }
         }
@@ -290,8 +291,8 @@ fun HomeScreen(nav: Nav) {
         fun flushTiles() {
             pendingTiles.chunked(2).forEach { pair ->
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        pair.forEach { t -> BentoTile(t, Modifier.weight(1f)) { nav.go(t.screen) } }
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        pair.forEach { t -> BentoTile(t, Modifier.weight(1f).fillMaxHeight()) { nav.go(t.screen) } }
                         if (pair.size == 1) Column(Modifier.weight(1f)) {}
                     }
                 }
@@ -304,39 +305,8 @@ fun HomeScreen(nav: Nav) {
             flushTiles()
             when (entry.item) {
                 Dashboard.Item.READINESS -> item {
-                    // The one card that sums up today: a slow breathing glow and a gauge that sweeps in.
-                    val breath = rememberBreath()
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .bentoSurface(MaterialTheme.colorScheme.primary, { nav.go(if (todaysCheckIn == null) Screen.CheckIn else Screen.Insights) }, glowAlpha = 0.10f + 0.14f * breath)
-                            .padding(18.dp),
-                    ) {
-                        CardLabel("Readiness", arrow = true)
-                        val r = readiness
-                        if (r == null) {
-                            Gap(8)
-                            Muted("Do your morning check-in (and track or log last night's sleep) to see how ready you are today.")
-                        } else {
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text(r.call, Modifier.weight(1f).padding(top = 10.dp), style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
-                                HalfGauge(
-                                    when (r.call) { "Ready" -> 0.82f; "Go easy" -> 0.28f; else -> 0.55f },
-                                    Modifier.size(width = 108.dp, height = 60.dp),
-                                )
-                            }
-                            Gap(8)
-                            r.signals.take(4).forEach { s ->
-                                Text(
-                                    "· ${s.reason}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (s.level == Readiness.Level.POOR) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        if (hrv.firstOrNull()?.at?.toLocalDate() != todayDate) {
-                            TextButton(onClick = { nav.go(Screen.Hrv) }) { Text("Measure morning HRV ›") }
-                        }
-                    }
+                    val history = ReadinessHistory(nights, sleepNeed, checkIns, loadDays, hrvTrend, today())
+                    ReadinessCard(Readiness.assess(readiness), Readiness.board(readiness), history, todaysCheckIn != null, hrv.firstOrNull()?.at?.toLocalDate() == todayDate, nav)
                 }
                 Dashboard.Item.NEXT -> item { NextSessionCard(templates, finished, active != null, nav) }
                 Dashboard.Item.TICKS -> if (ticks.isNotEmpty()) item {
@@ -358,24 +328,30 @@ fun HomeScreen(nav: Nav) {
                 Dashboard.Item.LIFTS -> item { KeyLiftsCard(liftsSetting, workouts.size, nav) }
                 Dashboard.Item.MONTH -> item {
                     SectionCard("Sessions this month") {
-                        BigNumber("$monthSessions / $monthTarget", MaterialTheme.typography.displaySmall)
-                        Gap(8)
-                        LinearProgressIndicator(progress = { (monthSessions.toFloat() / monthTarget).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            BigNumber("$monthSessions", MaterialTheme.typography.displaySmall, Modifier.weight(1f))
+                            FinePrint("of $monthTarget", Modifier.padding(bottom = 6.dp))
+                        }
+                        Gap(6)
+                        GoalBar(monthSessions.toFloat() / monthTarget, pace = todayDate.dayOfMonth.toFloat() / todayDate.lengthOfMonth())
                         Gap(4)
-                        Muted("Strength workouts + conditioning")
+                        FinePrint("Strength and conditioning. The tick is where an even month would be today.")
                     }
                 }
                 Dashboard.Item.LOAD -> item {
-                    SectionCard("Weekly load (RPE × minutes)", onClick = { nav.go(Screen.Insights) }) {
+                    SectionCard("Load this week", onClick = { nav.go(Screen.Insights) }) {
+                        val days = (0L..6L).map { d -> loadItems.filter { it.first == weekStart + d }.sumOf { it.second }.toFloat() }
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            BigNumber("%,d".format(days.sum().roundToInt()), MaterialTheme.typography.displaySmall, Modifier.weight(1f))
+                            Insights.usualWeek(loadItems, weekStart)?.let { FinePrint("Usual week %,d".format(it.roundToInt()), Modifier.padding(bottom = 6.dp)) }
+                        }
+                        Gap(8)
                         BarChart(
-                            weeks.map { it.value.toFloat() },
-                            weeks.map { it.start.format(DateTimeFormatter.ofPattern("d/M")) },
-                            weeks.map { false },
+                            days, listOf("M", "T", "W", "T", "F", "S", "S"), value = { "%,d".format(it.roundToInt()) }, name = { fmtDay(weekStart + it) },
+                            height = 100.dp, tap = false, empty = "Nothing logged yet this week.",
                         )
-                        Gap(4)
-                        weeks.lastOrNull()?.let { Muted("This week: ${it.value.toInt()}") }
-                        if (loadDays.isNotEmpty()) Text(Insights.formLabel(loadDays), color = MaterialTheme.colorScheme.primary)
-                        Muted("A session you didn't rate gets your usual rating. Tap for fitness, fatigue and more in Insights.")
+                        Gap(6)
+                        FinePrint((if (loadDays.isNotEmpty()) Insights.formLabel(loadDays) + ". " else "") + "Load is how hard × how long.")
                     }
                 }
                 Dashboard.Item.WEEK -> item {
@@ -395,11 +371,9 @@ fun HomeScreen(nav: Nav) {
                             StatLine("7-day average", "${Calc.fmt(latest.second)} kg")
                             StatLine("Target", "${Calc.fmt(bwTarget)} kg (${if (latest.second - bwTarget >= 0) "+" else ""}${Calc.fmt(latest.second - bwTarget)})")
                             Gap(4)
-                            LineChart(
-                                listOf(bwAvg.filter { it.first >= today() - 30 }.map { it.first.toFloat() to it.second.toFloat() }),
-                                listOf(MaterialTheme.colorScheme.primary),
-                                targetY = bwTarget.toFloat(),
-                                showPoints = false,
+                            TrendChart(
+                                listOf(ChartLine(bwAvg.filter { it.first >= today() - 30 }.map { it.first.toFloat() to it.second.toFloat() }, BearColors.Data)),
+                                value = { "${Calc.fmt(Calc.round2(it.toDouble()))} kg" }, target = bwTarget.toFloat() to "Target ${Calc.fmt(bwTarget)}", height = 120.dp, tap = false,
                             )
                         }
                     }
@@ -414,12 +388,13 @@ fun HomeScreen(nav: Nav) {
                             if (vol <= 0) return@mapNotNull null
                             night.hours.toFloat() to vol.toFloat()
                         }
-                        Muted("Each dot is a workout: hours slept the night before (→) vs volume lifted (↑).")
-                        ScatterChart(pairs)
+                        FinePrint("Each dot is a workout: kg lifted, by hours slept the night before.")
+                        Gap(8)
+                        ScatterChart(pairs, x = { "%.1f h".format(it) }, y = { "%,d kg".format(it.roundToInt()) }, empty = "Needs a few more nights followed by a workout.")
                         val good = pairs.filter { it.first >= 7f }.map { it.second }
                         val poor = pairs.filter { it.first < 7f }.map { it.second }
                         if (good.isNotEmpty() && poor.isNotEmpty()) {
-                            Muted("Avg volume after ≥7 h: ${Calc.fmt(good.average())} kg · after <7 h: ${Calc.fmt(poor.average())} kg")
+                            FinePrint("After 7 h or more: %,d kg on average. After less: %,d kg.".format(good.average().roundToInt(), poor.average().roundToInt()))
                         }
                     }
                 }
@@ -526,62 +501,42 @@ private fun MiniBars(values: List<Float>) {
     }
 }
 
-/**
- * Estimated 1RM over 12 weeks for up to three lifts you pick in Edit Today (or, by default,
- * the two you've trained most). RPE-adjusted where sets were rated.
- */
+/** Estimated 1RM over 12 weeks for up to three lifts you pick in Edit Today (or, by default, the two you've trained most). */
 @Composable
 private fun KeyLiftsCard(liftsSetting: String?, workoutCount: Int, nav: Nav) {
     val dao = Graph.dao
-    var sets by remember { mutableStateOf<List<WorkoutSet>>(emptyList()) }
-    var exercises by remember { mutableStateOf<Map<Long, Exercise>>(emptyMap()) }
-    var workoutDays by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
-    val since = today() - 84
-    LaunchedEffect(workoutCount) {
+    val today = today()
+    var lifts by remember { mutableStateOf<List<Pair<Exercise, LiftTrend.Summary>>?>(null) }
+    LaunchedEffect(workoutCount, liftsSetting) {
         // Only the last 12 weeks are charted, so only those are loaded.
-        val from = LocalDate.ofEpochDay(since).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        sets = dao.completedSetsBetween(from, Long.MAX_VALUE)
-        exercises = dao.allExercises().associateBy { it.id }
-        workoutDays = dao.finishedWorkoutsBetween(from, Long.MAX_VALUE).associate { it.id to it.startedAt.toLocalDate().toEpochDay() }
+        val from = LocalDate.ofEpochDay(today - LiftTrend.WEEKS * 7).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val exercises = dao.allExercises().associateBy { it.id }
+        val days = dao.finishedWorkoutsBetween(from, Long.MAX_VALUE).associate { it.id to it.startedAt.toLocalDate().toEpochDay() }
+        val all = liftSummaries(dao.completedSetsBetween(from, Long.MAX_VALUE), exercises, days, today)
+        val picked = liftsSetting?.split(',')?.mapNotNull { it.trim().toLongOrNull() }?.filter { it in exercises }.orEmpty()
+        lifts = if (picked.isEmpty()) all.take(2) else picked.take(3).mapNotNull { id -> all.firstOrNull { it.first.id == id } }
     }
-    val sessions = sets.asSequence()
-        .filter { it.completed && !it.isWarmup && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
-        .filter { exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
-        .filter { (workoutDays[it.workoutId] ?: -1) >= since }
-        .groupBy { it.exerciseId }
-        .mapValues { (_, ss) ->
-            Strength.perSession(ss.groupBy { it.workoutId }.map { (wid, ws) -> workoutDays.getValue(wid) to ws.map { it.asLift() } }).sortedBy { it.first }
-        }
-    val picked = liftsSetting?.split(',')?.mapNotNull { it.trim().toLongOrNull() }?.filter { it in exercises }.orEmpty()
-    val lifts = (picked.ifEmpty { sessions.entries.sortedByDescending { it.value.size }.take(2).map { it.key } }).take(3)
-    val colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.tertiary)
-    SectionCard("Key lifts", onClick = { nav.go(Screen.EditToday) }) {
-        val shown = lifts.filter { (sessions[it]?.size ?: 0) > 0 }
-        if (shown.isEmpty()) {
-            Muted("Your main lifts' estimated 1RM over 12 weeks will show here once you've trained them.")
-        } else {
-            LineChart(shown.map { id -> sessions.getValue(id).map { it.first.toFloat() to it.second.toFloat() } }, colors.take(shown.size))
-            Gap(4)
-            shown.forEachIndexed { i, id ->
-                val pts = sessions.getValue(id)
-                val change = pts.last().second - pts.first().second
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(Modifier.size(10.dp)) { drawCircle(colors[i]) }
-                    Text(
-                        "  ${exercises[id]?.name}: ${(pts.last().second * 2).roundToInt() / 2.0} kg" +
-                            if (pts.size > 1) " (${if (change >= 0) "+" else ""}${Calc.fmt(Calc.round2(change))} in 12 wks)" else "",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-            Muted("Estimated 1RM per session, using your RPE where you rated sets. Choose lifts in Edit Today.")
-        }
+    SectionCard("Key lifts") {
+        val shown = lifts ?: return@SectionCard
+        if (shown.isEmpty()) Muted("Your main lifts' estimated 1RM over 12 weeks will show here once you've trained them.")
+        shown.forEach { (e, s) -> LiftRow(e.name, s.note, "${s.kg.roundToInt()} kg", s.points, today - LiftTrend.WEEKS * 7, today, s.up) { nav.go(Screen.ExerciseDetail(e.id)) } }
+        if (shown.isNotEmpty()) FinePrint("Estimated 1RM, 12 weeks. Pick your lifts in Edit Today.")
     }
 }
 
+/** Every weight × reps lift among [sets], most trained first, summed up. [days]: workout id to its day, finished ones only. */
+internal fun liftSummaries(sets: List<WorkoutSet>, exercises: Map<Long, Exercise>, days: Map<Long, Long>, today: Long): List<Pair<Exercise, LiftTrend.Summary>> =
+    sets.filter { it.completed && !it.isWarmup && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 && it.workoutId in days && exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
+        .groupBy { it.exerciseId }
+        .mapNotNull { (id, ss) ->
+            LiftTrend.summary(ss.groupBy { it.workoutId }.map { (wid, ws) -> days.getValue(wid) to ws.map { it.asLift() } }, today)?.let { exercises.getValue(id) to it }
+        }
+        .sortedByDescending { it.second.points.size }
+
 @Composable
 private fun BentoTile(t: Tile, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.height(170.dp).bentoSurface(glowFor(t.title), onClick).padding(16.dp)) {
+    // At least this tall, and as tall as its text needs when the phone's letters are set larger.
+    Column(modifier.heightIn(min = 176.dp).bentoSurface(glowFor(t.title), onClick).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 t.title + if (t.done) " ✓" else "",
