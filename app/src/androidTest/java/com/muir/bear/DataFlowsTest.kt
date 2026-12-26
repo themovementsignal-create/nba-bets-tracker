@@ -19,6 +19,7 @@ import com.muir.bear.data.get
 import com.muir.bear.data.put
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.data.seedFuel
+import com.muir.bear.data.raiseOldDefaults
 import com.muir.bear.data.seedIfNeeded
 import com.muir.bear.domain.BlockReport
 import com.muir.bear.domain.WeekPlan
@@ -203,6 +204,33 @@ class DataFlowsTest {
         assertEquals("once only", 1, saved)
         // And a plan that says "Dumbbell Row" finds it, instead of making another.
         assertEquals(row, Actions.quickExercise("test dumbbell row", ExerciseType.WEIGHT_REPS, 90).id)
+    }
+
+    @Test fun oldStartingValuesGoUpOnceAndYourOwnStay() = runBlocking {
+        suspend fun rest(name: String, seconds: Int) = dao.exerciseByName(name)!!.let { dao.updateExercise(it.copy(restSeconds = seconds)) }
+        rest("Seated Calf Raise", 60)
+        rest("Face Pull", 45) // changed by you
+        rest("Bench Press", 60) // never a 60 s lift of Bear's, so your choice
+        val own = dao.insertExercise(Exercise(name = "Test Cable Curl", type = ExerciseType.WEIGHT_REPS, isCustom = true, restSeconds = 60))
+        dao.put(Prefs.MONTHLY_SESSION_TARGET, 8)
+        dao.deleteSetting("data_defaults_2026_12")
+        raiseOldDefaults(Graph.db)
+        assertEquals(listOf(90, 45, 60), listOf("Seated Calf Raise", "Face Pull", "Bench Press").map { dao.exerciseByName(it)!!.restSeconds })
+        assertEquals(60, dao.exercise(own)!!.restSeconds)
+        assertEquals(9, dao.get(Prefs.MONTHLY_SESSION_TARGET))
+        // Once only: what you choose afterwards stays.
+        dao.put(Prefs.MONTHLY_SESSION_TARGET, 8)
+        raiseOldDefaults(Graph.db)
+        assertEquals(8, dao.get(Prefs.MONTHLY_SESSION_TARGET))
+        // A much lower or higher target was a choice, not the old default.
+        dao.put(Prefs.MONTHLY_SESSION_TARGET, 4)
+        dao.deleteSetting("data_defaults_2026_12")
+        raiseOldDefaults(Graph.db)
+        assertEquals(4, dao.get(Prefs.MONTHLY_SESSION_TARGET))
+        // As the app starts: the other tests see Bear's own values.
+        rest("Face Pull", 90)
+        rest("Bench Press", 150)
+        dao.put(Prefs.MONTHLY_SESSION_TARGET, Prefs.MONTHLY_SESSION_TARGET.default)
     }
 
     @Test fun restoreRefusesAFileThatIsNotABackup() = runBlocking {

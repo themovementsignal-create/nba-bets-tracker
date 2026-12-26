@@ -95,8 +95,9 @@ class BlockReportTest {
         assertTrue("and none is listed twice", h.lifts.isEmpty())
         assertEquals(BlockReport.Pushed("quadriceps", 1.0, 8), h.pushed.single())
         val r = BlockReport.build(i)
-        assertTrue(r, r.contains("- Back Squat: 4 sessions, +7% (moved up)"))
+        assertTrue(r, r.contains("- Back Squat: 4 sessions, 1.0 a week, +7% (moved up)"))
         assertTrue(r, r.contains("- Bench Press: not done"))
+        assertTrue(r, r.contains("in more than one session") && r.contains("(I average 1.0 strength sessions a week)"))
         assertTrue(r, r.contains("Pushed this block, aiming for 8 a week: quadriceps (1.0)"))
     }
 

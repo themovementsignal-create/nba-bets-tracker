@@ -47,6 +47,16 @@ class MainLiftsTest {
         assertEquals(2, MainLifts.round(0, emptyList(), 100))
     }
 
+    @Test fun saysHowFarApartTheyComeUntilItsAboutTwiceAWeek() {
+        // Three sessions in nine days, each lift in one of them; then the same lifts in two of the three.
+        assertEquals(9, MainLifts.tooFarApart(listOf(4, 4, 4), 36))
+        assertEquals(null, MainLifts.tooFarApart(listOf(8, 8, 8), 36))
+        assertEquals(7, MainLifts.tooFarApart(listOf(6, 6), 42))
+        assertEquals("too soon to say", null, MainLifts.tooFarApart(listOf(1, 1), 10))
+        assertEquals("nothing done yet", null, MainLifts.tooFarApart(listOf(0, 0), 30))
+        assertEquals(null, MainLifts.tooFarApart(emptyList(), 30))
+    }
+
     @Test fun suggestsBigLiftsFromTheProgramThatCoverDifferentMuscles() {
         fun c(id: Long, main: String, also: String, sessions: Int, place: Int?) = Candidate(id, Calc.tags(main), Calc.tags(also), sessions, place)
         val all = listOf(

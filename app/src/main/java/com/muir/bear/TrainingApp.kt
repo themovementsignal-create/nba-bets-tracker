@@ -19,6 +19,7 @@ import com.muir.bear.sleep.WakeAlarm
 import com.muir.bear.data.addNewExercises
 import com.muir.bear.data.migrateDataV2
 import com.muir.bear.data.seedFuel
+import com.muir.bear.data.raiseOldDefaults
 import com.muir.bear.data.seedIfNeeded
 import com.muir.bear.steps.Steps
 import com.muir.bear.io.DataIO
@@ -68,6 +69,7 @@ class TrainingApp : Application() {
             seedIfNeeded(Graph.db)
             migrateDataV2(Graph.db)
             addNewExercises(Graph.db)
+            raiseOldDefaults(Graph.db)
             seedFuel(Graph.db)
             WakeAlarm.sync(this@TrainingApp)
             MuscleData.correctOnce()

@@ -82,6 +82,10 @@ fun BlockScreen(nav: Nav) {
                     b.lifts.forEach { l -> InBlockRow(l, b, nav) }
                     Gap(4)
                     FinePrint((if (b.start == b.status?.startDay) "Since the block started" else "Over the last 12 weeks") + ". An arrow means more than its usual ups and downs.")
+                    MainLifts.tooFarApart(b.lifts.map { it.inBlock.size }, today() - b.start + 1)?.let {
+                        Gap(6)
+                        FinePrint("Each comes up about every $it days. Twice a week builds strength faster.")
+                    }
                 } else if (b.suggested.isEmpty()) Muted("You only see progress on lifts you repeat. Pick 6 to 8 and keep them for the whole block.")
                 else {
                     Muted("You only see progress on lifts you repeat. Pick 6 to 8 and keep them for the whole block. From your sessions:")

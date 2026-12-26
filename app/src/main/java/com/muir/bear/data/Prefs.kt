@@ -75,7 +75,8 @@ object Prefs {
     val BODYWEIGHT_TARGET = DoublePref(Settings.BODYWEIGHT_TARGET, 98.0)
     val PROTEIN_MIN = IntPref(Settings.PROTEIN_MIN, 160)
     val PROTEIN_MAX = IntPref(Settings.PROTEIN_MAX, 175)
-    val MONTHLY_SESSION_TARGET = IntPref(Settings.MONTHLY_SESSION_TARGET, 7)
+    /** About two a week, conditioning included: strength wants two or more (ACSM position stand, 2026). */
+    val MONTHLY_SESSION_TARGET = IntPref(Settings.MONTHLY_SESSION_TARGET, 9)
     val NEAT_WEEKLY_SESSIONS = IntPref(Settings.NEAT_WEEKLY_SESSIONS, 3)
     val NEAT_SESSION_MIN = IntPref(Settings.NEAT_SESSION_MIN, 60)
     /** Walking cadence for estimating NEAT steps (matches NeatSteps.DEFAULT_PER_MIN). */

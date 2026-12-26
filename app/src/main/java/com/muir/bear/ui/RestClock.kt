@@ -205,6 +205,7 @@ internal fun RestPickerDialog(exercise: Exercise, onDismiss: () -> Unit) {
         text = {
             Column {
                 Muted(exercise.name)
+                FinePrint("90 s or more suits most lifts, 2 to 3 min your heaviest.")
                 Gap(12)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     (listOf(0) + restPresets).forEach { s ->

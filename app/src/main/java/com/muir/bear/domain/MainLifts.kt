@@ -19,6 +19,16 @@ object MainLifts {
     /** [lastDay]: last done, ever. [since]: sessions this block since then. */
     data class Turn(val lastDay: Long?, val since: Int, val missed: Missed?)
 
+    /**
+     * Days from one time to the next for lifts done [times] over [days]; null when too soon to say, or
+     * when they come round about twice a week, from where strength grows best (ACSM position stand, 2026).
+     */
+    fun tooFarApart(times: List<Int>, days: Long): Int? {
+        if (days < 14 || times.sum() == 0) return null
+        val gap = days / times.average()
+        return if (gap > 5) gap.roundToInt() else null
+    }
+
     /** Sessions in which a lift should come up once: one of each template, or without templates a usual week's worth. */
     fun round(templates: Int, sessions: List<Session>, today: Long): Int {
         if (templates > 0) return templates

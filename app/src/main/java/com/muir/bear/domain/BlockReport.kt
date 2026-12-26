@@ -107,6 +107,7 @@ object BlockReport {
             for (l in highlights(i).main) {
                 val n = l.points.size
                 append("- ${l.name}: ").append(if (n == 0) "not done" else if (n == 1) "1 session" else "$n sessions")
+                if (n > 0 && weeks >= 2) append(", ${f1(n / weeks)} a week")
                 l.pct?.let { append(", ${signed(it)} (").append(moved(l.verdict)).append(")") }
                 appendLine()
             }
@@ -249,6 +250,10 @@ object BlockReport {
         if (i.askForNextBlock) {
             appendLine("## For the next block")
             appendLine("Please review this block: what progressed, what stalled, how the volume and recovery look, and anything to change. Then suggest the next block.")
+            appendLine()
+            append("What I'd like the plan to follow, from current research: the three or four main lifts that matter most in more than one session, so each comes up as near twice a week as my pace allows")
+            if (weeks >= 2 && sessions.isNotEmpty()) append(" (I average ${f1(sessions.size / weeks)} strength sessions a week)")
+            appendLine("; those lifts early in the session, with some sets at 80% of 1RM or more; 2 to 3 minutes' rest on them and about 90 seconds on smaller lifts.")
             appendLine()
             appendLine("If you write the new program as JSON in this shape, I can import it straight into Bear (Train › Import templates):")
             appendLine()

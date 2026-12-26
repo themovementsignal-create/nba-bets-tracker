@@ -37,7 +37,7 @@ fun SaunaScreen(nav: Nav) {
     var rounds by remember { mutableIntStateOf(3) }
     var minutes by remember { mutableIntStateOf(15) }
     var temp by remember { mutableIntStateOf(90) }
-    var cold by remember { mutableStateOf(true) }
+    var cold by remember { mutableStateOf(false) }
     var coldMin by remember { mutableIntStateOf(2) }
     var notes by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
@@ -62,7 +62,12 @@ fun SaunaScreen(nav: Nav) {
                     Text("Cold contrast", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Switch(checked = cold, onCheckedChange = { cold = it })
                 }
-                if (cold) Stepper("Cold minutes (total)", coldMin, { coldMin = it }, range = 0..30)
+                if (cold) {
+                    // Tornero-Aguilera et al., 2026; Petersen & Fyfe, 2021.
+                    FinePrint("Regular cold plunges straight after lifting can slow muscle growth. Other days are fine.")
+                    Gap(4)
+                    Stepper("Cold minutes (total)", coldMin, { coldMin = it }, range = 0..30)
+                }
                 Gap(8)
                 TextInput(notes, { notes = it }, "Notes (optional)")
                 Gap(8)

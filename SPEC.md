@@ -117,6 +117,12 @@ Methods from published exercise science, built into the app (no copied code). Ho
 - [ ] Sets you add wait under Next session, can be dropped there, and go into the next workout you start, once
 - [ ] The training report and the next block's import carry both: how each main lift did, hard sets for the pushed muscles, and `"main": true` and `"push"` in the import
 
+### Checked against 2026 research (tick once confirmed on the phone)
+- [ ] Small lifts rest 90 s to start with, not 60; rests you or a program set stay as they are
+- [ ] This block says how many days apart the main lifts come up when it's well short of twice a week, and the report asks for the ones that matter most in more than one session
+- [ ] 9 sessions a month to start with, about two a week
+- [ ] Sauna: cold contrast starts switched off; switched on, it says that regular cold plunges straight after lifting can slow muscle growth
+
 ## Phase 4: Claude
 - [ ] Program review reminder: after a set number of weeks on a block (default 6), prompt a review
 - [ ] Chat that proposes program changes as a diff I approve (in-app API vs MCP connector: decide later)
