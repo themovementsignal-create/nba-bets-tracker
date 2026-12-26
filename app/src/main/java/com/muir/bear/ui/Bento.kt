@@ -129,7 +129,7 @@ fun CountUp(value: Double, format: (Double) -> String, style: TextStyle, from: D
         }
         first = false
     }
-    Text(format(anim.value.toDouble()), style = style, color = color)
+    BigNumber(format(anim.value.toDouble()), style, color = color)
 }
 
 /** 0 → 1 once when the screen opens (for charts that draw themselves in); 1 otherwise. */

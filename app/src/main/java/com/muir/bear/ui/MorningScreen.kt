@@ -79,7 +79,7 @@ fun MorningScreen(nav: Nav) {
                 SectionCard("Last night", onClick = { nav.go(Screen.SleepNight(s.id)) }) {
                     val inBed = ((s.wakeAt ?: now) - s.bedAt) / 60_000
                     val asleep = SleepNights.asleepMin(s) ?: inBed
-                    Text("${asleep / 60} h ${asleep % 60} min", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    BigNumber("${asleep / 60} h ${asleep % 60} min", MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
                     if (s.wakeAt == null) Muted("Finishing last night's analysis…")
                     else if (s.tracked) Muted("asleep, of ${inBed / 60} h ${inBed % 60} min in bed")
                 }

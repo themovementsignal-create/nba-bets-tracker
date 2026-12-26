@@ -15,7 +15,7 @@ Use this brief to guide every design decision.
 - Logo: the `BearWordmark` composable (`ui/BearWordmark.kt`): "BEAR" in Archivo Black capitals with the bronze anvil (`drawable/bear_anvil.xml`) as the full stop, 0.38 × font size wide, on the baseline.
 - Motto: "Durum patientia frango" (`BearMotto`): Cormorant Garamond italic, softened bronze, small and discreet (14sp), beneath the wordmark on the Home header and the About screen only.
 - Colours: background #121212, bronze accent #A8875A, text and wordmark #E9E3D7 (tokens in `ui/theme/Theme.kt`, window colours in `res/values/colors.xml`). Dark only; no purple.
-- Fonts (bundled in `res/font`, SIL OFL licences in `/licenses`): Archivo for the UI, Archivo Black for the wordmark, Cormorant Garamond italic for the motto.
+- Fonts (bundled in `res/font`, SIL OFL licences in `/licenses`): Archivo for the UI, Archivo Black for the wordmark, Cormorant Garamond italic for the motto, and Barlow Semi Condensed Light for numbers only (set tiles, clocks, big figures: `TextStyle.numerals()`, or `BigNumber`, which puts the unit small beside it). Never for words.
 - Icon: adaptive icon (`res/mipmap-anydpi/ic_launcher.xml`), the bronze anvil centred on #121212 well inside the safe zone (`drawable/ic_launcher_foreground.xml`), plus a monochrome layer for themed icons.
 - Muscles worked: `domain/Muscles.kt` (hand-checked for seeded exercises) + `assets/exercise-muscles.json` (trimmed free-exercise-db, public domain) via `data/MuscleData.kt`.
 
@@ -89,6 +89,19 @@ Methods from published exercise science, built into the app (no copied code). Ho
 - [x] Morning HRV and resting heart rate with the phone camera (fingertip, 1 min of clean signal, exposure locked, pauses if your finger slips, live pulse and buzzes, quality-checked)
 - [x] Weekly summary
 - [x] Soft "bento" look across the app: rounded cards with a faint glow, big light numbers; Today as a grid of tiles (readiness gauge, sleep, steps, HRV) that count up and draw in once when it opens
+
+## Phase 3c: Workout screen and a sharper look (designed on a prototype; build after sign-off)
+- [ ] The exercise you're on is always at the top: finish it and the next slides up, the rest wait below as one-liners, finished ones fold away underneath. Leaving the screen and coming back never loses your place
+- [ ] Exercises done together share one card and run as rounds; any exercise can be started now or added to the round mid-session, and a half-done one keeps its sets and waits first in line
+- [ ] Under each lift's name, a small stack of fine print: Target, Suggested, Previous, Est. 1RM (never spread across the top as tiles). The 1RM shown is the number the suggestion is worked out from, and once a set today is rated both follow today. Tap it for why
+- [ ] Good news is a mark, not words: a small arrow when a set beats last time, a small trophy for a record. No "New best" labels
+- [ ] Colours: green, amber and red only for how the body is doing; bronze for everything else
+- [ ] The rest and work clock has its own place at the bottom and never moves the sets; tap it for a full-screen ring. "How hard?" sits with it
+- [ ] Timed sets count down in supersets too, and "/side" holds count side 1, ten seconds to switch, side 2
+- [ ] Tap a number for a small card (how it's going, the last 12 weeks, a way through to the full report where there is one) instead of opening a page
+- [ ] Keep today's fine look: thin numerals, outlined pills, soft bronze glow, small effort circles; tap areas at least 48 dp whatever the drawn size. Motion only when something happened, 160 to 450 ms, off when the phone asks for less motion
+- [ ] Sets logged as reps on a timed or distance exercise (old imports) show their reps, not "0 s" or "0 m"
+- [ ] One exercise under two names is joined, keeping every set: clear cases once by itself ("DB Row" and "Dumbbell Row"), any other from Edit exercise; imports find the one you have. Exercises logged the wrong way (metres or holds typed in as reps) are corrected once. A safety backup is made first
 
 ## Phase 4: Claude
 - [ ] Program review reminder: after a set number of weeks on a block (default 6), prompt a review

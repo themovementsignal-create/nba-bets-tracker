@@ -84,6 +84,12 @@ private fun archivo(weight: Int) =
 /** Archivo: the app's everyday typeface (one variable font file, several weights). */
 val Archivo = FontFamily(archivo(300), archivo(400), archivo(500), archivo(600), archivo(700))
 
+/** Barlow Semi Condensed Light: numbers only (set tiles, clocks, big figures). Words stay in Archivo. */
+val Numerals = FontFamily(Font(R.font.barlow_semi_condensed_light, FontWeight.Light))
+
+/** This style for a number: slim and light, every digit equally wide so a running clock doesn't shift about. */
+fun TextStyle.numerals() = copy(fontFamily = Numerals, fontWeight = FontWeight.Light, letterSpacing = 0.sp, fontFeatureSettings = "tnum")
+
 /** Cormorant Garamond italic: the motto line only. */
 val CormorantItalic = FontFamily(
     Font(

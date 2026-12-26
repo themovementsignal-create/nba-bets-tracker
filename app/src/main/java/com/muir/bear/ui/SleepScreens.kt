@@ -152,7 +152,7 @@ fun SleepScreen(nav: Nav) {
             val toRate = rateId?.let { id -> sleeps.firstOrNull { it.id == id && it.quality == null } }
             if (toRate != null) item {
                 SectionCard("Good morning — how did you sleep?") {
-                    SleepNights.asleepMin(toRate)?.let { Text("${fmtHours(it)} asleep", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }
+                    SleepNights.asleepMin(toRate)?.let { BigNumber("${fmtHours(it)} asleep", MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary) }
                     Muted("1 = terrible, 5 = great")
                     Gap(4)
                     RatingRow(null, { q ->
@@ -166,7 +166,7 @@ fun SleepScreen(nav: Nav) {
                 SectionCard("Wake-up alarm") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).clickable { pickTime = true }.testTag("alarmTime")) {
-                            Text(alarmTime, style = MaterialTheme.typography.displaySmall, color = if (alarmOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            BigNumber(alarmTime, MaterialTheme.typography.displayMedium, color = if (alarmOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                             AlarmStatus(alarmOn, alarmDays.isEmpty(), nextAlarm)
                         }
                         Switch(checked = alarmOn, onCheckedChange = { setAlarm(on = it) }, modifier = Modifier.testTag("alarmSwitch"))
@@ -514,7 +514,7 @@ fun SleepNightScreen(id: Long, nav: Nav) {
 @Composable
 private fun Big(value: String, label: String) {
     Column {
-        Text(value, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        BigNumber(value, MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
         Muted(label)
     }
 }

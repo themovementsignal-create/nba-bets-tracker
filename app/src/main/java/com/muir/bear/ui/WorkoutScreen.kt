@@ -77,6 +77,7 @@ import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
+import com.muir.bear.domain.Rounds
 import com.muir.bear.timer.RestTimer
 import com.muir.bear.domain.Strength
 import com.muir.bear.domain.setVolume
@@ -98,9 +99,22 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
     val finished by RestTimer.lastFinished.collectAsState()
     // Finished exercises fold to one line; tap one to open it again.
     val reopened = remember { mutableStateListOf<Long>() }
-    // In a superset: the set to go to next (no rest between partners). Cleared once it's done.
+    // In a superset: the set to go to next (no rest between partners), however the last one got
+    // ticked: by hand, or by its own countdown. Cleared once it's done.
     var supersetNext by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(sets) { supersetNext?.let { id -> if (sets.firstOrNull { it.id == id }?.completed != false) supersetNext = null } }
+    var doneBefore by remember { mutableStateOf<Set<Long>?>(null) }
+    LaunchedEffect(sets) {
+        if (sets.isEmpty()) return@LaunchedEffect
+        val done = sets.filter { it.completed }.map { it.id }.toSet()
+        val fresh = doneBefore?.let { done - it }.orEmpty().singleOrNull()
+        doneBefore = done
+        supersetNext?.let { id -> if (sets.firstOrNull { it.id == id }?.completed != false) supersetNext = null }
+        val ticked = sets.firstOrNull { it.id == fresh && it.superset.isNotEmpty() } ?: return@LaunchedEffect
+        val round = sets.filter { it.superset == ticked.superset }.groupBy { it.exerciseOrder }.toSortedMap().values.toList()
+        val at = round.indexOfFirst { g -> g.any { it.id == ticked.id } }
+        val open = round.map { g -> g.any { !it.completed } }
+        if (!Rounds.restsAfter(open, at)) supersetNext = Rounds.next(open, at)?.let { i -> round[i].filter { !it.completed }.minBy { it.setIndex }.id }
+    }
     var allExercises by remember { mutableStateOf<Map<Long, Exercise>>(emptyMap()) }
     LaunchedEffect(exercises) { allExercises = dao.allExercises().associateBy { it.id } }
 
@@ -269,7 +283,7 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
                 if (letter.isEmpty()) {
                     val own = groupsById.getValue(gid).sortedBy { it.setIndex }
                     own.drop(own.indexOfFirst { it.id == sid } + 1).firstOrNull { !it.completed }?.id
-                } else pool.firstNotNullOfOrNull { firstOpen(it)?.id }
+                } else Rounds.next(pool.map { firstOpen(it) != null }, pool.indexOf(gid))?.let { firstOpen(pool[it])?.id }
             }
             val highlightSet = supersetNext ?: buzzNextId
             items(shown, key = { it }) { groupId ->
@@ -283,7 +297,8 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
                 val letter = letterOf[groupId].orEmpty()
                 val mates = if (letter.isEmpty()) emptyList() else members(letter)
                 val bright = groupId == currentGroup || (currentLetter.isNotEmpty() && letter == currentLetter)
-                val lastOfRound = mates.isEmpty() || mates.last() == groupId
+                val openMates = mates.map { firstOpen(it) != null }
+                val lastOfRound = mates.isEmpty() || Rounds.restsAfter(openMates, mates.indexOf(groupId))
                 val dim by animateFloatAsState(if (rest != null && !bright) 0.45f else 1f, tween(400), label = "dim")
                 val order = groupSets.first().exerciseOrder
                 val ex = allExercises[groupSets.first().exerciseId]
@@ -319,14 +334,11 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
                         partners = mates.filter { it != groupId }.mapNotNull { allExercises[groupsById.getValue(it).first().exerciseId]?.name },
                         restAfter = lastOfRound,
                         highlightSet = highlightSet,
-                        // Rest after the round: next up is the first exercise of the superset again.
-                        roundNextLabel = if (mates.isNotEmpty() && lastOfRound) mates.firstNotNullOfOrNull { g ->
-                            firstOpen(g)?.let { s -> "${allExercises[s.exerciseId]?.name ?: "…"} · set ${s.setIndex + 1}" }
-                        } else null,
-                        onTicked = { _ ->
-                            val next = mates.getOrNull(mates.indexOf(groupId) + 1)
-                            supersetNext = next?.let { firstOpen(it)?.id }
-                        },
+                        // Going round: the next exercise in the superset, then the first one again.
+                        roundNextLabel = if (mates.isEmpty()) null else Rounds.next(openMates, mates.indexOf(groupId))?.let { firstOpen(mates[it]) }
+                            ?.let { s -> "${allExercises[s.exerciseId]?.name ?: "…"} · set ${s.setIndex + 1}" },
+                        // Timed sets run on into the next one by themselves, unless a partner's turn comes first.
+                        runsOn = mates.none { it != groupId && firstOpen(it) != null },
                         now = now,
                         onAddSet = { scope.launch { Actions.addSet(workoutId, order) } },
                         onSwap = { pickerFor = PickerTarget.Swap(order, ex.id) },
@@ -415,9 +427,9 @@ private fun RestPill(rest: RestTimer.State?, now: Long, modifier: Modifier = Mod
     val m = modifier.heightIn(min = 52.dp).testTag("restPill")
     if (rest != null) {
         // Counting: the time left, bold, in the bronze-tinted container (WORK or rest).
-        val left = ((rest.endAt - now + 999) / 1000).coerceAtLeast(0)
+        val left = (rest.leftMs(now) + 999) / 1000
         FilledTonalButton(onClick = onClick, modifier = m) {
-            Text("${if (rest.work) "Work" else "Rest"} ${fmtClock(left)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("${rest.phase()} ${fmtClock(left)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     } else {
         OutlinedButton(onClick = onClick, modifier = m) { Text("⏱ Rest timer", style = MaterialTheme.typography.titleMedium) }
@@ -440,7 +452,7 @@ private fun ExerciseBlock(
     restAfter: Boolean,
     highlightSet: Long?,
     roundNextLabel: String?,
-    onTicked: (WorkoutSet) -> Unit,
+    runsOn: Boolean,
     now: Long,
     onAddSet: () -> Unit,
     onSwap: () -> Unit,
@@ -558,8 +570,8 @@ private fun ExerciseBlock(
             val above = sets.getOrNull(i - 1)
             key(s.id) {
                 SetRow(
-                    exercise, s, label, prev, above, prBest, isNext = s.id == highlightSet, restAfter = restAfter, onTicked = onTicked,
-                    followers = sets.drop(i + 1).filter { !it.completed },
+                    exercise, s, label, prev, above, prBest, isNext = s.id == highlightSet, restAfter = restAfter,
+                    followers = if (runsOn) sets.drop(i + 1).filter { !it.completed } else emptyList(),
                 )
                 // Optional effort, asked right after ticking a working set; gone once you move on.
                 val askRpe = s.completed && s.rpe == null && !s.isWarmup &&
@@ -567,8 +579,8 @@ private fun ExerciseBlock(
                     sets.getOrNull(i + 1)?.completed != true &&
                     now - (s.completedAt ?: 0L) < 10 * 60_000L
                 if (askRpe) RpePrompt(s)
-                // In a superset, only the last exercise of the round rests.
-                if (restAfter && (exercise.restSeconds > 0 || rest?.setId == s.id)) {
+                // In a superset, only the last exercise of the round rests; a hold shows its own countdown anywhere.
+                if (rest?.setId == s.id || finished?.takeIf { now - it.at < 2_000 }?.setId == s.id || (restAfter && exercise.restSeconds > 0)) {
                     // What comes after this rest, for the shot clock and the buzzer.
                     val nextIdx = (i + 1 until sets.size).firstOrNull { !sets[it].completed }
                     val nextLabel = nextIdx?.let { j ->

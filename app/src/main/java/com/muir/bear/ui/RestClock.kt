@@ -66,8 +66,17 @@ import com.muir.bear.Graph
 import com.muir.bear.data.Exercise
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.timer.RestTimer
+import com.muir.bear.ui.theme.numerals
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** What the clock is counting, in a word or two. */
+internal fun RestTimer.State.phase(): String = when {
+    switching -> "Switch sides"
+    work && side > 0 -> "Side $side of 2"
+    work -> "Work"
+    else -> "Rest"
+}
 
 /** The screen edge glows bronze for a moment when rest runs out. */
 @Composable
@@ -121,7 +130,7 @@ private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen:
     var frameNow by remember { mutableLongStateOf(now) }
     if (Motion.animateLists) LaunchedEffect(r.endAt) { while (true) { withFrameMillis { }; frameNow = System.currentTimeMillis() } }
     val t = maxOf(now, frameNow)
-    val remainingMs = (r.endAt - t).coerceAtLeast(0)
+    val remainingMs = r.leftMs(t)
     val fraction = (remainingMs / (r.totalSeconds * 1000f)).coerceIn(0f, 1f)
     val secs = (remainingMs + 999) / 1000
     val hot = secs in 1..5
@@ -130,8 +139,8 @@ private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen:
     val pulse = if (hot) 1f + 0.12f * withinSecond * withinSecond else 1f
     val primary = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(18.dp)
-    // Work (the "on" part of a timed set) is bronze-tinted with a bronze clock; rest stays dark.
-    val work = r.work
+    // Work (the "on" part of a timed set, or changing sides in one) is bronze-tinted with a bronze clock; rest stays dark.
+    val work = r.midSet
     Column(
         Modifier.fillMaxWidth().padding(vertical = 6.dp)
             .clip(shape)
@@ -142,17 +151,22 @@ private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen:
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (work) "WORK" else "REST", Modifier.weight(1f),
+                r.phase().uppercase(), Modifier.weight(1f),
                 style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold,
                 color = if (work) primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val upcoming = if (work) (if (r.restSeconds > 0) "then rest ${fmtClock(r.restSeconds.toLong())}" else null) else nextLabel?.let { "Next: $it" }
+            val upcoming = when {
+                r.switching -> "${fmtClock(r.sideSeconds.toLong())} on the other side"
+                r.work && r.side == 1 -> "then switch sides"
+                r.work && r.restSeconds > 0 -> "then rest ${fmtClock(r.restSeconds.toLong())}"
+                else -> nextLabel?.let { "Next: $it" }
+            }
             upcoming?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         }
         Text(
             fmtClock(secs),
             Modifier.align(Alignment.CenterHorizontally).graphicsLayer { scaleX = pulse; scaleY = pulse }.testTag("shotClock"),
-            style = MaterialTheme.typography.displayMedium,
+            style = MaterialTheme.typography.displayMedium.numerals(),
             color = if (hot || work) primary else MaterialTheme.colorScheme.onSurface,
         )
         Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
@@ -166,7 +180,7 @@ private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen:
             if (!work) listOf("−15 s" to -15, "+30 s" to 30).forEach { (label, d) ->
                 OutlinedButton(onClick = { RestTimer.adjust(context, d) }, mod, contentPadding = pad) { Text(label, maxLines = 1) }
             }
-            FilledTonalButton(onClick = { RestTimer.skip(context) }, mod, contentPadding = pad) { Text(if (work) "Done" else "Skip", maxLines = 1) }
+            FilledTonalButton(onClick = { RestTimer.skip(context) }, mod, contentPadding = pad) { Text(if (r.work) "Done" else "Skip", maxLines = 1) }
             if (work || r.upNext.isNotEmpty()) {
                 OutlinedButton(onClick = { RestTimer.stop(context) }, mod, contentPadding = pad) { Text("Stop", maxLines = 1) }
             }
@@ -208,11 +222,11 @@ fun RestTimerDialog(onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (rest?.work == true) "Work" else "Rest timer", style = MaterialTheme.typography.titleLarge)
+                Text(rest?.takeIf { it.midSet }?.phase() ?: "Rest timer", style = MaterialTheme.typography.titleLarge)
                 Gap(16)
                 val r = rest
                 if (r != null) {
-                    val remainingMs = (r.endAt - now).coerceAtLeast(0)
+                    val remainingMs = r.leftMs(now)
                     val fraction = (remainingMs / (r.totalSeconds * 1000f)).coerceIn(0f, 1f)
                     Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.fillMaxSize()) {
@@ -223,7 +237,7 @@ fun RestTimerDialog(onDismiss: () -> Unit) {
                             drawArc(gold, -90f, 360f * fraction, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(fmtClock((remainingMs + 999) / 1000), style = MaterialTheme.typography.displayMedium)
+                            Text(fmtClock((remainingMs + 999) / 1000), style = MaterialTheme.typography.displayLarge.numerals())
                             Muted("of ${fmtClock(r.totalSeconds.toLong())}")
                         }
                     }

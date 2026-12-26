@@ -46,6 +46,8 @@ object RestTimer {
      * [work] = the "on" part of a timed set (e.g. 15 s on the bike); when it runs out the set is
      * ticked and its rest starts by itself. [upNext] holds the timed sets still to do in that
      * exercise (id to seconds), so work → rest → work runs on without touching the phone.
+     * Each-side holds ("20s/side") count both: [side] 1, a few seconds [switching], then [side] 2
+     * for the same [sideSeconds], and only then is the set ticked. [side] is 0 for anything else.
      */
     data class State(
         val endAt: Long,
@@ -54,7 +56,19 @@ object RestTimer {
         val work: Boolean = false,
         val restSeconds: Int = 0,
         val upNext: List<Pair<Long, Int>> = emptyList(),
-    )
+        val side: Int = 0,
+        val switching: Boolean = false,
+        val sideSeconds: Int = 0,
+    ) {
+        /** Partway through a set: working, or changing sides. */
+        val midSet: Boolean get() = work || switching
+
+        /** Milliseconds left at [now], never more than the whole: a screen a moment behind would show a 20 s hold as 0:21. */
+        fun leftMs(now: Long): Long = (endAt - now).coerceIn(0, totalSeconds * 1000L)
+    }
+
+    /** Time to change sides in an each-side hold. */
+    const val SWITCH_SECONDS = 10
 
     private val _state = MutableStateFlow<State?>(null)
     val state: StateFlow<State?> = _state
@@ -79,18 +93,22 @@ object RestTimer {
     }
 
     /** Starts the "on" countdown of a timed set; its rest, and the sets in [upNext], follow by themselves. */
-    fun startWork(context: Context, seconds: Int, setId: Long, restSeconds: Int, upNext: List<Pair<Long, Int>>) {
+    fun startWork(context: Context, seconds: Int, setId: Long, restSeconds: Int, upNext: List<Pair<Long, Int>>, perSide: Boolean = false) {
         if (seconds <= 0) return
-        _state.value = State(System.currentTimeMillis() + seconds * 1000L, seconds, setId, work = true, restSeconds = restSeconds, upNext = upNext)
+        _state.value = State(
+            System.currentTimeMillis() + seconds * 1000L, seconds, setId, work = true, restSeconds = restSeconds, upNext = upNext, side = if (perSide) 1 else 0,
+        )
         send(context, RestTimerService.ACTION_START)
     }
 
     /** What follows [s] when it runs out (or is skipped): work → its rest → the next set's work → … */
     internal fun after(s: State, now: Long): State? = when {
+        s.work && s.side == 1 -> s.copy(endAt = now + SWITCH_SECONDS * 1000L, totalSeconds = SWITCH_SECONDS, work = false, switching = true, sideSeconds = s.totalSeconds)
+        s.switching -> s.copy(endAt = now + s.sideSeconds * 1000L, totalSeconds = s.sideSeconds, work = true, switching = false, side = 2)
         s.work && s.restSeconds > 0 -> s.copy(endAt = now + s.restSeconds * 1000L, totalSeconds = s.restSeconds, work = false)
         s.upNext.isNotEmpty() -> {
             val (id, secs) = s.upNext.first()
-            s.copy(endAt = now + secs * 1000L, totalSeconds = secs, setId = id, work = true, upNext = s.upNext.drop(1))
+            s.copy(endAt = now + secs * 1000L, totalSeconds = secs, setId = id, work = true, upNext = s.upNext.drop(1), side = if (s.side > 0) 1 else 0)
         }
         else -> null
     }
@@ -124,8 +142,10 @@ object RestTimer {
 
     private fun advance(s: State, flash: Boolean): State? {
         val now = System.currentTimeMillis()
-        if (s.work) s.setId?.let { tick(it, s.totalSeconds, now) }
-        if (flash) _lastFinished.value = Finished(s.setId, now)
+        val halfway = s.switching || (s.work && s.side == 1)
+        if (s.work && !halfway) s.setId?.let { tick(it, s.totalSeconds, now) }
+        // Changing sides isn't the end of the set, so it isn't tied to one.
+        if (flash) _lastFinished.value = Finished(s.setId.takeUnless { halfway }, now)
         val next = after(s, now)
         _state.value = next
         return next
@@ -211,7 +231,7 @@ class RestTimerService : Service() {
     }
 
     private fun onFinished() {
-        if (RestTimer.state.value == null) { stopNow(); return } // stopped at the last moment
+        val ended = RestTimer.state.value ?: run { stopNow(); return } // stopped at the last moment
         getSystemService(AlarmManager::class.java)?.cancel(checkIntent())
         val next = RestTimer.finished()
         val sound = RestTimer.sound
@@ -232,7 +252,7 @@ class RestTimerService : Service() {
             val n = NotificationCompat.Builder(this, TrainingApp.CHANNEL_TIMER_DONE)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setColor(BRONZE)
-                .setContentTitle("Rest over")
+                .setContentTitle(if (ended.work) "Set done" else "Rest over")
                 .setContentText("Time for your next set")
                 .setContentIntent(openApp())
                 .setAutoCancel(true)
@@ -275,7 +295,7 @@ class RestTimerService : Service() {
         NotificationCompat.Builder(this, TrainingApp.CHANNEL_TIMER)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setColor(BRONZE)
-            .setContentTitle(if (s == null) "Rest over" else if (s.work) "Work" else "Resting")
+            .setContentTitle(when { s == null -> "Time"; s.switching -> "Switch sides"; s.work && s.side > 0 -> "Side ${s.side} of 2"; s.work -> "Work"; else -> "Resting" })
             .setUsesChronometer(s != null)
             .setChronometerCountDown(s != null)
             .setWhen(s?.endAt ?: System.currentTimeMillis())

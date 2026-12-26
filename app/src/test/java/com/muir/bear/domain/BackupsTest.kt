@@ -20,5 +20,6 @@ class BackupsTest {
         val gone = Backups.toDelete(files)
         assertEquals((1L..8L).map { "auto-2026-12-%02d.json".format(it) }.toSet() + "before-restore-1.json", gone.toSet())
         assertEquals(emptyList<String>(), Backups.toDelete(files.filter { it.first !in gone }))
+        assertEquals("and one from before exercises were joined", listOf("before-tidy-1.json.gz"), Backups.toDelete(listOf("before-tidy-1.json.gz" to 1L, "before-tidy-2.json.gz" to 2L, "before-restore-3.json.gz" to 3L)))
     }
 }

@@ -17,7 +17,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muir.bear.Graph
 import com.muir.bear.data.Bar
@@ -47,10 +46,7 @@ fun PlateCalcContent(initialWeight: Double?, initialBarId: Long?) {
         if (t != null && bar != null) {
             val r = Calc.plates(t, bar.weightKg, plates)
             Text("Each side:", style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (r.perSide.isEmpty()) "Just the bar" else r.perSide.joinToString("  ") { Calc.fmt(it) },
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-            )
+            BigNumber(if (r.perSide.isEmpty()) "Just the bar" else r.perSide.joinToString("   ") { Calc.fmt(it) }, MaterialTheme.typography.headlineLarge)
             Muted("Loaded: ${Calc.fmt(r.achieved)} kg" + if (r.remainder > 0.001) " (${Calc.fmt(r.remainder)} kg short of target)" else "")
         }
         Gap(4)

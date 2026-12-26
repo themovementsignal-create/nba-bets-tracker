@@ -37,4 +37,32 @@ class IntervalTest {
         assertFalse(rest.work)
         assertNull(RestTimer.after(rest, 90_000))
     }
+
+    /** "20s/side" ×2, rest 60: side 1, change over, side 2, rest, and the same again. */
+    @Test fun eachSideHoldsCountBothSides() {
+        var s: RestTimer.State? = RestTimer.State(20_000, 20, 1, work = true, restSeconds = 60, upNext = listOf(2L to 20), side = 1)
+        val seen = mutableListOf<String>()
+        while (s != null) {
+            seen += "${s.setId}:${if (s.switching) "switch" else if (s.work) "side${s.side}" else "rest"} ${s.totalSeconds}"
+            s = RestTimer.after(s, s.endAt)
+        }
+        val gap = RestTimer.SWITCH_SECONDS
+        assertEquals(listOf(1, 2).flatMap { listOf("$it:side1 20", "$it:switch $gap", "$it:side2 20", "$it:rest 60") }, seen)
+    }
+
+    @Test fun aHoldInTheMiddleOfASupersetJustEnds() {
+        val hold = RestTimer.State(45_000, 45, 1, work = true, restSeconds = 0)
+        assertNull("no rest until the round is over", RestTimer.after(hold, 45_000))
+        val side = RestTimer.State(20_000, 20, 1, work = true, restSeconds = 0, side = 1)
+        val second = RestTimer.after(RestTimer.after(side, 20_000)!!, 30_000)!!
+        assertTrue(second.work && second.side == 2 && second.midSet)
+        assertNull(RestTimer.after(second, 50_000))
+    }
+
+    @Test fun theClockNeverShowsMoreThanTheWhole() {
+        val s = RestTimer.State(endAt = 100_000, totalSeconds = 20, setId = 1L, work = true)
+        assertEquals("the screen's clock is a second behind", 20_000L, s.leftMs(78_900))
+        assertEquals(5_000L, s.leftMs(95_000))
+        assertEquals(0L, s.leftMs(100_500))
+    }
 }

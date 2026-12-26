@@ -28,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import com.muir.bear.Graph
 import com.muir.bear.data.Activity
 import com.muir.bear.data.DailySteps
@@ -80,7 +79,7 @@ fun NeatScreen(nav: Nav) {
         item {
             SectionCard("Treadmill timer") {
                 if (start != null) {
-                    Text(fmtClock((now - start) / 1000), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+                    BigNumber(fmtClock((now - start) / 1000), MaterialTheme.typography.displayMedium)
                     Gap(8)
                     Muted("About %,d steps so far at your pace".format(NeatSteps.estimate(((now - start) / 60_000).toInt(), perMin)))
                     Gap(8)
@@ -161,7 +160,7 @@ fun NeatScreen(nav: Nav) {
 fun StepsCard(steps: List<DailySteps>, sensor: Boolean, neatToday: Int = 0) {
     SectionCard("Steps") {
         val today = steps.firstOrNull { it.day == today() }?.steps ?: 0
-        Text("%,d today".format(today), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        BigNumber("%,d today".format(today), MaterialTheme.typography.displaySmall)
         if (neatToday > 0) Muted("Includes %,d estimated from treadmill walks".format(neatToday))
         val days = (6 downTo 0).map { today() - it }
         val values = days.map { d -> (steps.firstOrNull { it.day == d }?.steps ?: 0).toFloat() }

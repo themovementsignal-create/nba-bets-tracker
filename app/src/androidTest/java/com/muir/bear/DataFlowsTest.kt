@@ -3,10 +3,15 @@ package com.muir.bear
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.muir.bear.data.BodyWeight
 import com.muir.bear.data.Exercise
+import com.muir.bear.data.ExerciseAlt
+import com.muir.bear.data.ExerciseTidy
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.MuscleData
 import com.muir.bear.data.SetKind
 import com.muir.bear.data.Setting
+import com.muir.bear.data.Settings
+import com.muir.bear.data.Template
+import com.muir.bear.data.TemplateExercise
 import com.muir.bear.data.TemplateKind
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
@@ -151,6 +156,48 @@ class DataFlowsTest {
         dao.updateExercise(find(raise).copy(type = ExerciseType.WEIGHT_REPS))
         MuscleData.correctOnce()
         assertEquals(ExerciseType.WEIGHT_REPS, find(raise).type)
+    }
+
+    @Test fun oneExerciseUnderTwoNamesIsJoinedWithEverySetKept() = runBlocking {
+        val row = dao.insertExercise(Exercise(name = "Test DB Row", type = ExerciseType.WEIGHT_REPS, isCustom = true, muscles = "lats"))
+        val rows = dao.insertExercise(Exercise(name = "Test Dumbbell Rows", type = ExerciseType.WEIGHT_REPS, isCustom = true, restSeconds = 75, notes = "elbow in"))
+        val crawl = dao.insertExercise(Exercise(name = "Test Bear Crawl", type = ExerciseType.WEIGHT_REPS, isCustom = true))
+        val other = dao.insertExercise(Exercise(name = "Test Barbell Row", type = ExerciseType.WEIGHT_REPS, isCustom = true))
+        dao.insertAlt(ExerciseAlt(exerciseId = other, altExerciseId = rows))
+        dao.insertAlt(ExerciseAlt(exerciseId = row, altExerciseId = rows)) // would point at itself
+        dao.putSetting(Setting(Settings.DASH_LIFTS, "$rows,$other"))
+        val tid = dao.insertTemplate(Template(name = "Tidy test"))
+        dao.insertTemplateExercise(TemplateExercise(templateId = tid, exerciseId = row, position = 0, target = "8-10"))
+        val wid = dao.insertWorkout(Workout(name = "Rows", startedAt = 1_000_000L, endedAt = 4_600_000L))
+        dao.insertSets(List(3) { WorkoutSet(workoutId = wid, exerciseId = row, exerciseOrder = 0, setIndex = it, weightKg = 30.0, reps = 8, completed = true) })
+        dao.insertSets(List(4) { WorkoutSet(workoutId = wid, exerciseId = rows, exerciseOrder = 1, setIndex = it, weightKg = 32.0, reps = 8, completed = true) })
+        dao.insertSet(WorkoutSet(workoutId = wid, exerciseId = crawl, exerciseOrder = 2, setIndex = 0, reps = 20, completed = true, target = "20m"))
+        val before = dao.allSets().size
+
+        // No safety backup, no changes; and it's tried again next time.
+        dao.deleteSetting("exercises_corrected_v2")
+        ExerciseTidy.tidyOnce { error("disk full") }
+        assertNotNull(dao.exercise(rows))
+        assertEquals(ExerciseType.WEIGHT_REPS, dao.exercise(crawl)!!.type)
+
+        var saved = 0
+        ExerciseTidy.tidyOnce { saved++ }
+        assertEquals(1, saved)
+        assertEquals("no set lost", before, dao.allSets().size)
+        assertNull(dao.exercise(rows))
+        assertEquals(7, dao.countSets(row))
+        val kept = dao.exercise(row)!!
+        assertEquals("gaps filled, the rest its own", listOf("elbow in", "lats", "120"), listOf(kept.notes, kept.muscles, "${kept.restSeconds}"))
+        assertEquals(listOf(row), dao.alternatives(other).map { it.id })
+        assertTrue(dao.alternatives(row).isEmpty())
+        assertEquals("$row,$other", dao.setting(Settings.DASH_LIFTS))
+        assertNotNull("a barbell row is another exercise", dao.exercise(other))
+        assertEquals(ExerciseType.LOAD_DISTANCE, dao.exercise(crawl)!!.type)
+        assertEquals(20.0, dao.sets(wid).single { it.exerciseId == crawl }.distanceM!!, 1e-9)
+        ExerciseTidy.tidyOnce { saved++ }
+        assertEquals("once only", 1, saved)
+        // And a plan that says "Dumbbell Row" finds it, instead of making another.
+        assertEquals(row, Actions.quickExercise("test dumbbell row", ExerciseType.WEIGHT_REPS, 90).id)
     }
 
     @Test fun restoreRefusesAFileThatIsNotABackup() = runBlocking {

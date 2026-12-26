@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muir.bear.Graph
 import com.muir.bear.data.ProteinEntry
@@ -59,7 +58,7 @@ fun ProteinScreen(nav: Nav) {
     LogScaffold("Protein", nav) {
         item {
             SectionCard {
-                Text("$total g", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+                BigNumber("$total g", MaterialTheme.typography.displayMedium)
                 Muted(if (total >= min) "Target hit ($min–$max g) ✓" else "${min - total} g to go (target $min–$max g)")
                 Gap(6)
                 LinearProgressIndicator(progress = { (total.toFloat() / min).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())

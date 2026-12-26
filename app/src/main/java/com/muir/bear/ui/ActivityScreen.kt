@@ -25,7 +25,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muir.bear.Graph
 import com.muir.bear.data.Activity
@@ -58,10 +57,7 @@ fun ActivityScreen(nav: Nav) {
             val weekStart = Calc.mondayOf(LocalDate.now()).toEpochDay()
             val sum = Stairs.summary(stairs.map { Stairs.Session(it.startedAt.toLocalDate().toEpochDay(), it.floors, it.durationMin) }, weekStart)
             SectionCard("Stairmaster") {
-                Text(
-                    "%,d floors this week".format(sum.weekFloors),
-                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                )
+                BigNumber("%,d floors this week".format(sum.weekFloors), MaterialTheme.typography.displaySmall)
                 Muted(
                     "About %,d m climbed in %d %s.".format(Stairs.metres(sum.weekFloors), sum.weekSessions, if (sum.weekSessions == 1) "session" else "sessions"),
                 )

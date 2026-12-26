@@ -69,15 +69,21 @@ fun scoreLabel(type: String) = when (type) {
     else -> "Estimated 1RM (kg)"
 }
 
+private fun onlyReps(s: WorkoutSet): String? = s.reps?.takeIf { it > 0 }?.let { if (it == 1) "1 rep" else "$it reps" }
+
 /** "100 × 5", "+10 × 6", "45s", "80 kg × 20 m" etc. */
 fun describeSet(type: String, s: WorkoutSet): String {
     val w = s.weightKg
     return when (type) {
+        // Imported sets often have only reps: say those, never "0s" or "0 m".
         ExerciseType.TIMED -> buildString {
-            append("${s.seconds ?: 0}s")
+            append(if ((s.seconds ?: 0) > 0) "${s.seconds}s" else onlyReps(s) ?: "0s")
             if (w != null && w != 0.0) append(" @ ${Calc.fmt(w)} kg")
         }
-        ExerciseType.LOAD_DISTANCE -> "${Calc.fmt(w ?: 0.0)} kg × ${Calc.fmt(s.distanceM ?: 0.0)} m"
+        ExerciseType.LOAD_DISTANCE -> buildString {
+            if (w != null && w != 0.0) append("${Calc.fmt(w)} kg × ")
+            append(if ((s.distanceM ?: 0.0) > 0) "${Calc.fmt(s.distanceM)} m" else onlyReps(s) ?: "0 m")
+        }
         ExerciseType.FLOORS -> "${Calc.fmt((s.seconds ?: 0) / 60.0)} min · ${s.reps ?: 0} floors"
         ExerciseType.BODYWEIGHT -> {
             val load = when {

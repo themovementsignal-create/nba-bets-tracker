@@ -12,6 +12,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.collectAsState
 import com.muir.bear.Graph
 import com.muir.bear.data.Pref
+import com.muir.bear.ui.theme.numerals
+import com.muir.bear.ui.theme.Archivo
+import com.muir.bear.domain.NumberText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +54,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -154,6 +162,21 @@ fun SectionCard(
         }
         content()
     }
+}
+
+/** A number shown large, in the slim numerals, with its unit or words small beside it: "8 h 05 min". Text without a number is left as it is. */
+@Composable
+fun BigNumber(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified, maxLines: Int = Int.MAX_VALUE) {
+    val parts = remember(text) { NumberText.parts(text) }
+    if (parts.none { it.isNumber }) { Text(text, modifier, style = style, color = color, maxLines = maxLines); return }
+    val unit = SpanStyle(
+        fontFamily = Archivo, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = maxOf(style.fontSize.value * 0.36f, MaterialTheme.typography.bodySmall.fontSize.value).sp,
+    )
+    Text(
+        buildAnnotatedString { parts.forEach { if (it.isNumber) append(it.text) else withStyle(unit) { append(it.text) } } },
+        modifier, style = style.numerals(), color = color, maxLines = maxLines,
+    )
 }
 
 @Composable
