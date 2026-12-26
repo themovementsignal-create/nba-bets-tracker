@@ -32,7 +32,8 @@ import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Insights
 import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Muscles
-import com.muir.bear.domain.Rpe
+import com.muir.bear.domain.Strength
+import com.muir.bear.domain.asLift
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -241,9 +242,12 @@ fun InsightsScreen(nav: Nav) {
                         .filter { d.workouts[it.workoutId]?.endedAt != null }
                         .groupBy { it.exerciseId }
                         .mapValues { (_, sets) ->
-                            sets.groupBy { it.workoutId }.map { (wid, ws) ->
-                                d.workouts.getValue(wid).startedAt.toLocalDate().toEpochDay() to ws.maxOf { Rpe.e1rm(it.weightKg!!, it.reps!!, it.rpe) }
-                            }
+                            // Only the 8 weeks compared, so older unrated sessions don't decide how these are judged.
+                            Strength.perSession(
+                                sets.groupBy { it.workoutId }.map { (wid, ws) ->
+                                    d.workouts.getValue(wid).startedAt.toLocalDate().toEpochDay() to ws.map { it.asLift() }
+                                }.filter { it.first > today - 56 },
+                            )
                         }
                     val trends = perExercise.mapNotNull { (id, sessions) ->
                         Insights.strengthTrend(sessions, today)?.let { d.exercises.getValue(id) to it }
@@ -267,7 +271,7 @@ fun InsightsScreen(nav: Nav) {
                             )
                         }
                         Gap(4)
-                        Muted("Best estimated 1RM in the last 4 weeks, using your RPE where you rated sets (Epley otherwise).")
+                        Muted("Best estimated 1RM in the last 4 weeks, counting the reps you had left (from your RPE). Good to about ±5%, so small changes are noise.")
                     }
                 }
             }

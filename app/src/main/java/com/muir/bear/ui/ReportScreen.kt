@@ -51,6 +51,10 @@ import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.ProgramReview
 import com.muir.bear.io.DataIO
+import com.muir.bear.domain.Strength
+import com.muir.bear.data.ExerciseType
+import com.muir.bear.data.Exercise
+import com.muir.bear.data.WorkoutSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -225,6 +229,11 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
     val to = end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
     val workouts = dao.finishedWorkoutsBetween(from, to)
     val setsByWorkout = dao.completedSetsBetween(from, to).groupBy { it.workoutId }
+    // Lifts rated in every session of the period are compared with the reps left counted; the rest on reps alone.
+    val rated = setsByWorkout.values.flatten().filter { !it.isWarmup && exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
+        .groupBy { it.exerciseId }.filterValues { l -> l.groupBy { it.workoutId }.values.all { s -> s.any { it.rpe != null } } }.keys
+    fun score(e: Exercise, s: WorkoutSet) =
+        if (e.id in rated) Strength.e1rm(s.weightKg ?: 0.0, s.reps ?: 0, s.rpe) else setScore(e.type, s)
     val sessions = workouts.sortedBy { it.startedAt }.map { w ->
         val done = setsByWorkout[w.id].orEmpty().sortedWith(compareBy({ it.exerciseOrder }, { it.setIndex }))
             .groupBy { it.exerciseOrder to it.exerciseId }
@@ -235,7 +244,7 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
                     type = e.type,
                     muscles = Calc.tags(e.muscles).toList(),
                     secondary = Calc.tags(e.secondaryMuscles).toList(),
-                    sets = sets.map { s -> BlockReport.DoneSet(describeSet(e.type, s), setScore(e.type, s), s.rpe, s.isWarmup, s.kind) },
+                    sets = sets.map { s -> BlockReport.DoneSet(describeSet(e.type, s), score(e, s), s.rpe, s.isWarmup, s.kind) },
                 )
             }
         BlockReport.Session(

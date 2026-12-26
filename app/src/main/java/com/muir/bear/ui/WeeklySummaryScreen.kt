@@ -35,7 +35,7 @@ import com.muir.bear.domain.Dashboard
 import com.muir.bear.domain.Insights
 import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Muscles
-import com.muir.bear.domain.Rpe
+import com.muir.bear.domain.setScore
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -93,15 +93,15 @@ fun WeeklySummaryScreen(nav: Nav) {
             if (Insights.formRatio(loadDays) != null) add("By the end of the week: ${Insights.formLabel(loadDays).lowercase()}.")
         }))
 
-        // Strength: best e1RM this week vs everything before it
+        // Strength: best set this week vs everything before it, on the same score as the PR trophies.
         val working = sets.filter { s ->
             s.completed && !s.isWarmup && (s.weightKg ?: 0.0) > 0 && (s.reps ?: 0) > 0 &&
                 exercises[s.exerciseId]?.type == ExerciseType.WEIGHT_REPS && workouts[s.workoutId]?.endedAt != null
         }
         fun dayOf(s: WorkoutSet) = workouts.getValue(s.workoutId).startedAt.toLocalDate().toEpochDay()
         val lifts = working.filter { inWeek(dayOf(it)) }.groupBy { it.exerciseId }.mapNotNull { (id, ws) ->
-            val best = ws.maxOf { Rpe.e1rm(it.weightKg!!, it.reps!!, it.rpe) }
-            val before = working.filter { it.exerciseId == id && dayOf(it) < from }.maxOfOrNull { Rpe.e1rm(it.weightKg!!, it.reps!!, it.rpe) }
+            val best = ws.maxOf { setScore(ExerciseType.WEIGHT_REPS, it) }
+            val before = working.filter { it.exerciseId == id && dayOf(it) < from }.maxOfOrNull { setScore(ExerciseType.WEIGHT_REPS, it) }
             val name = exercises[id]?.name ?: return@mapNotNull null
             when {
                 before == null -> "$name: first time, est. 1RM ${(best * 2).roundToInt() / 2.0} kg"

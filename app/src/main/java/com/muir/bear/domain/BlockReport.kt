@@ -312,7 +312,7 @@ object BlockReport {
         TemplateImport.TIMED -> "Longest (s)"
         TemplateImport.LOAD_DISTANCE -> "Best load × distance (kg·m)"
         TemplateImport.FLOORS -> "Most floors"
-        TemplateImport.BODYWEIGHT -> "Best (est. 1RM with added load, else reps)"
+        TemplateImport.BODYWEIGHT -> "Best set (as reps at bodyweight)"
         else -> "Best est. 1RM (kg)"
     }
 

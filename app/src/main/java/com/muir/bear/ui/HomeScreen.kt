@@ -40,7 +40,6 @@ import com.muir.bear.data.TemplateKind
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Dashboard
-import com.muir.bear.domain.Rpe
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -75,6 +74,8 @@ import com.muir.bear.domain.Readiness
 import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.ProgramReview
 import com.muir.bear.sleep.SleepTracker
+import com.muir.bear.domain.Strength
+import com.muir.bear.domain.asLift
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -549,7 +550,7 @@ private fun KeyLiftsCard(liftsSetting: String?, workoutCount: Int, nav: Nav) {
         .filter { (workoutDays[it.workoutId] ?: -1) >= since }
         .groupBy { it.exerciseId }
         .mapValues { (_, ss) ->
-            ss.groupBy { it.workoutId }.map { (wid, ws) -> workoutDays.getValue(wid) to ws.maxOf { Rpe.e1rm(it.weightKg!!, it.reps!!, it.rpe) } }.sortedBy { it.first }
+            Strength.perSession(ss.groupBy { it.workoutId }.map { (wid, ws) -> workoutDays.getValue(wid) to ws.map { it.asLift() } }).sortedBy { it.first }
         }
     val picked = liftsSetting?.split(',')?.mapNotNull { it.trim().toLongOrNull() }?.filter { it in exercises }.orEmpty()
     val lifts = (picked.ifEmpty { sessions.entries.sortedByDescending { it.value.size }.take(2).map { it.key } }).take(3)

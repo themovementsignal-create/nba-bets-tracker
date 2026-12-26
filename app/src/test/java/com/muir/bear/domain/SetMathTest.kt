@@ -16,10 +16,32 @@ class SetMathTest {
     @Test fun scoresByType() {
         assertEquals(116.67, Calc.round2(setScore(ExerciseType.WEIGHT_REPS, set(100.0, 5))), 1e-9)
         assertEquals(100.0, setScore(ExerciseType.WEIGHT_REPS, set(100.0, 1)), 1e-9)
+        assertEquals("RPE is for trends, not PRs", 116.67, Calc.round2(setScore(ExerciseType.WEIGHT_REPS, set(100.0, 5).copy(rpe = 7.0))), 1e-9)
         assertEquals(12.0, setScore(ExerciseType.BODYWEIGHT, set(0.0, 12)), 1e-9) // no load: reps
         assertEquals(45.0, setScore(ExerciseType.TIMED, set(sec = 45)), 1e-9)
         assertEquals(1600.0, setScore(ExerciseType.LOAD_DISTANCE, set(80.0, m = 20.0)), 1e-9)
         assertEquals(0.0, setScore(ExerciseType.WEIGHT_REPS, set()), 1e-9) // empty set never counts
+    }
+
+    @Test fun bodyweightSetsShareOneScale() {
+        fun s(kg: Double, reps: Int) = setScore(ExerciseType.BODYWEIGHT, set(kg, reps))
+        // Easiest to hardest: more help, less help, plain, loaded.
+        val order = listOf(s(-40.0, 5), s(-35.0, 5), s(-35.0, 6), s(-10.0, 6), s(0.0, 5), s(10.0, 5), s(0.0, 12), s(20.0, 8))
+        assertEquals(order.sorted(), order)
+        assertEquals(order.size, order.distinct().size)
+        // (80 + 10) × (1 + 5/30) = 105, which is 80 × (1 + 9.4/30).
+        assertEquals(9.375, s(10.0, 5), 1e-9)
+        // 40 kg of help × 5: 40 × 1.1667 = 47 of the 80 needed.
+        assertEquals(0.583, s(-40.0, 5), 1e-3)
+        assertEquals(1.0, s(0.0, 1), 1e-9)
+        assertEquals(0.0, s(-20.0, 0), 1e-9)
+    }
+
+    @Test fun helpIsNotVolume() {
+        assertEquals(0.0, setVolume(ExerciseType.BODYWEIGHT, set(-40.0, 5)), 1e-9)
+        assertEquals(50.0, setVolume(ExerciseType.BODYWEIGHT, set(10.0, 5)), 1e-9)
+        assertEquals(500.0, setVolume(ExerciseType.WEIGHT_REPS, set(100.0, 5)), 1e-9)
+        assertEquals(0.0, setVolume(ExerciseType.LOAD_DISTANCE, set(80.0, m = 20.0)), 1e-9)
     }
 
     @Test fun describesByType() {

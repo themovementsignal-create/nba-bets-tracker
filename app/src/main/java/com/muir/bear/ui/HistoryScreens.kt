@@ -4,6 +4,7 @@ package com.muir.bear.ui
 
 import com.muir.bear.data.isWarmup
 import com.muir.bear.domain.setScore
+import com.muir.bear.domain.setVolume
 import com.muir.bear.domain.scoreLabel
 import com.muir.bear.domain.describeSet
 import androidx.compose.foundation.clickable
@@ -51,7 +52,7 @@ import com.muir.bear.data.SetWithTime
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Muscles
-import com.muir.bear.domain.Rpe
+import com.muir.bear.domain.Strength
 import com.muir.bear.domain.Stairs
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -89,30 +90,25 @@ fun personalRecords(type: String, history: List<SetWithTime>): List<PrLine> {
             }
         }
         else -> {
-            best("Estimated 1RM", { Calc.epley(it.weightKg ?: 0.0, it.reps ?: 0) }) {
-                "${Calc.fmt(halfKg(Calc.epley(it.set.weightKg ?: 0.0, it.set.reps ?: 0)))} kg (${describeSet(type, it.set)})"
-            }
-            if (type == ExerciseType.WEIGHT_REPS) {
-                // Only from sets you rated: the RTS chart accounts for reps left in the tank.
-                best("Effort-adjusted 1RM", { if (it.rpe != null) Rpe.e1rm(it.weightKg ?: 0.0, it.reps ?: 0, it.rpe) else null }) {
-                    "${Calc.fmt(Calc.round2(Rpe.e1rm(it.set.weightKg ?: 0.0, it.set.reps ?: 0, it.set.rpe)).let { v -> Math.round(v * 2) / 2.0 })} kg " +
+            if (type == ExerciseType.BODYWEIGHT) {
+                best("Best set", { setScore(type, it) }) { describeSet(type, it.set) }
+            } else {
+                best("Estimated 1RM", { setScore(type, it) }) { "${Calc.fmt(halfKg(setScore(type, it.set)))} kg (${describeSet(type, it.set)})" }
+                // Only from sets you rated: counts the reps left in the tank too.
+                best("Effort-adjusted 1RM", { if (it.rpe != null) Strength.e1rm(it.weightKg ?: 0.0, it.reps ?: 0, it.rpe) else null }) {
+                    "${Calc.fmt(halfKg(Strength.e1rm(it.set.weightKg ?: 0.0, it.set.reps ?: 0, it.set.rpe)))} kg " +
                         "(${describeSet(type, it.set)} @ ${Calc.fmt(it.set.rpe)})"
                 }
             }
             best("Heaviest weight", { it.weightKg }) { describeSet(type, it.set) }
-            best("Most reps", { it.reps?.toDouble() }) { describeSet(type, it.set) }
-            best("Best set volume", { (it.weightKg ?: 0.0) * (it.reps ?: 0) }) {
+            // Reps done with help aren't your most reps.
+            best("Most reps", { s -> s.reps?.toDouble()?.takeIf { (s.weightKg ?: 0.0) >= 0 } }) { describeSet(type, it.set) }
+            best("Best set volume", { setVolume(type, it) }) {
                 "${Calc.fmt((it.set.weightKg ?: 0.0) * (it.set.reps ?: 0))} kg (${describeSet(type, it.set)})"
             }
         }
     }
     return out
-}
-
-/** Volume in kg for sets with external load × reps (weight × reps and added-load bodyweight). */
-fun setVolume(type: String, s: WorkoutSet): Double = when (type) {
-    ExerciseType.WEIGHT_REPS, ExerciseType.BODYWEIGHT -> ((s.weightKg ?: 0.0).coerceAtLeast(0.0)) * (s.reps ?: 0)
-    else -> 0.0
 }
 
 /** Estimated 1RMs are shown to the nearest half kilo: more precision than that is false. */

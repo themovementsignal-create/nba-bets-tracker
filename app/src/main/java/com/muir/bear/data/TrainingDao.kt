@@ -127,7 +127,7 @@ interface TrainingDao {
     @Query(
         "SELECT w.*, " +
             "(SELECT COUNT(*) FROM workout_set s WHERE s.workoutId = w.id AND s.completed = 1) AS setCount, " +
-            "(SELECT SUM(COALESCE(s.weightKg, 0) * COALESCE(s.reps, 0)) FROM workout_set s " +
+            "(SELECT SUM(MAX(COALESCE(s.weightKg, 0), 0) * COALESCE(s.reps, 0)) FROM workout_set s " +
             "  WHERE s.workoutId = w.id AND s.completed = 1) AS volume " +
             "FROM workout w WHERE w.endedAt IS NOT NULL ORDER BY w.startedAt DESC"
     )

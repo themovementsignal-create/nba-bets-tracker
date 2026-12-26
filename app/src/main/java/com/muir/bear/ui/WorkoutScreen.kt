@@ -77,8 +77,9 @@ import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
-import com.muir.bear.domain.Rpe
 import com.muir.bear.timer.RestTimer
+import com.muir.bear.domain.Strength
+import com.muir.bear.domain.setVolume
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -125,7 +126,7 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
                 it.startedAt >= since && !it.set.isWarmup && it.set.rpe != null && (it.set.weightKg ?: 0.0) > 0 && (it.set.reps ?: 0) > 0
             }
             val last = rated.firstOrNull()?.set?.workoutId ?: return@mapNotNull null
-            val e1rm = rated.filter { it.set.workoutId == last }.maxOf { Rpe.e1rm(it.set.weightKg!!, it.set.reps!!, it.set.rpe) }
+            val e1rm = rated.filter { it.set.workoutId == last }.maxOf { Strength.e1rm(it.set.weightKg!!, it.set.reps!!, it.set.rpe) }
             id to e1rm
         }.toMap()
     }
@@ -516,7 +517,7 @@ private fun ExerciseBlock(
             val reps = sets.firstOrNull { !it.isWarmup && !it.completed }?.let { s ->
                 targetPlaceholder(s.target).toDoubleOrNull()?.toInt()
             } ?: previous.firstOrNull()?.reps
-            val load = reps?.let { Rpe.suggestedLoad(formE1rm, it, 8.0) }
+            val load = reps?.let { Strength.suggestedLoad(formE1rm, it, 8.0) }
             if (reps != null && load != null && load > 0) {
                 Text(
                     "Suggested: ${Calc.fmt(load)} kg × $reps @ 8",

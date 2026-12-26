@@ -9,13 +9,6 @@ import kotlin.math.roundToLong
 /** Pure calculations with no Android dependencies, so they can be unit-tested on any JVM. */
 object Calc {
 
-    /** Estimated one-rep max (Epley). Returns 0 for reps <= 0. */
-    fun epley(weightKg: Double, reps: Int): Double = when {
-        reps <= 0 || weightKg <= 0 -> 0.0
-        reps == 1 -> weightKg
-        else -> weightKg * (1 + reps / 30.0)
-    }
-
     data class PlateResult(
         /** Plates for ONE side, heaviest first. */
         val perSide: List<Double>,
