@@ -29,6 +29,7 @@ import com.muir.bear.data.Settings
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSummary
 import com.muir.bear.data.WorkoutSet
+import com.muir.bear.domain.HrvTrend
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Insights
 import com.muir.bear.domain.SleepNights
@@ -46,6 +47,17 @@ fun trainingLoads(finished: List<WorkoutSummary>, activities: List<Activity>): L
         activities.filter { it.type == SessionType.BASKETBALL || it.type == SessionType.CONDITIONING }
             .map { TrainingLoad.Session(it.startedAt.toLocalDate().toEpochDay(), it.durationMin, it.rpe) },
 )
+
+/** Every ticked set of a finished workout, with the muscles it worked: what "hard sets" are counted from, on every screen. */
+fun volumeSets(sets: List<WorkoutSet>, exercises: Map<Long, Exercise>, workouts: Map<Long, Workout>): List<Insights.SetForVolume> =
+    sets.mapNotNull { s ->
+        val w = workouts[s.workoutId] ?: return@mapNotNull null
+        val e = exercises[s.exerciseId] ?: return@mapNotNull null
+        if (!s.completed || w.endedAt == null) return@mapNotNull null
+        Insights.SetForVolume(
+            w.startedAt.toLocalDate().toEpochDay(), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.isWarmup,
+        )
+    }
 
 /** Everything the Insights screen needs from the database, loaded once when it opens. */
 private class InsightData(
@@ -107,14 +119,7 @@ fun InsightsScreen(nav: Nav) {
                 if (d == null) {
                     Muted("Loading…")
                 } else {
-                    val volumeSets = d.sets.mapNotNull { s ->
-                        val w = d.workouts[s.workoutId] ?: return@mapNotNull null
-                        val e = d.exercises[s.exerciseId] ?: return@mapNotNull null
-                        if (!s.completed || w.endedAt == null) return@mapNotNull null
-                        Insights.SetForVolume(
-                            w.startedAt.toLocalDate().toEpochDay(), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.isWarmup,
-                        )
-                    }
+                    val volumeSets = volumeSets(d.sets, d.exercises, d.workouts)
                     val weekStart = Calc.mondayOf(java.time.LocalDate.now()).toEpochDay()
                     val thisWeek = Insights.setsPerMuscle(volumeSets, weekStart, today)
                     val fourWeeks = Insights.setsPerMuscle(volumeSets, weekStart - 28, weekStart - 1).mapValues { it.value / 4 }
@@ -141,6 +146,12 @@ fun InsightsScreen(nav: Nav) {
                         }
                         Gap(4)
                         Muted("About 10–20 hard sets a week per muscle builds it; fewer maintains.")
+                        // Lifts Bear can't place, so nothing goes missing without saying so.
+                        val untagged = d.sets.filter { it.completed && (d.workouts[it.workoutId]?.startedAt ?: 0) > System.currentTimeMillis() - 28 * 86_400_000L }
+                            .mapNotNull { d.exercises[it.exerciseId] }.distinct().filter { it.muscles.isBlank() && !Muscles.isNotStrength(it.name) }
+                        if (untagged.isNotEmpty()) {
+                            Muted("Not counted, as Bear doesn't know what they work: ${untagged.joinToString(", ") { it.name }}. Edit the exercise to add its muscles.")
+                        }
                         HowItWorks { Muted("Hard sets are working sets at RPE 7+ (or not rated). Main muscle counts 1, a muscle that also works counts ½. The bar is full at 20.") }
                     }
                 }
@@ -211,15 +222,23 @@ fun InsightsScreen(nav: Nav) {
                     Muted("Measure a few mornings in More → Morning HRV to see your trend.")
                 } else {
                     val days = recent.map { (it.at / 86_400_000.0).toFloat() }
-                    val values = recent.map { it.rmssdMs }
-                    val base = values.dropLast(1).takeLast(30)
-                    val mean = base.average()
-                    val sd = if (base.size > 1) kotlin.math.sqrt(base.sumOf { (it - mean) * (it - mean) } / (base.size - 1)) else 0.0
+                    val all = recent.map { it.forTrend() }
+                    // The week's average as a line through the scattered single readings.
+                    val daily = HrvTrend.daily(all).toSortedMap()
+                    val weekly = daily.keys.mapNotNull { d ->
+                        val w = daily.filterKeys { it in (d - 6)..d }.values
+                        if (w.size < HrvTrend.WEEK_MIN) null else d.toFloat() to kotlin.math.exp(w.average()).toFloat()
+                    }
                     Text("HRV (RMSSD, ms)", style = MaterialTheme.typography.labelLarge)
-                    LineChart(listOf(days.indices.map { days[it] to values[it].toFloat() }), listOf(MaterialTheme.colorScheme.primary), targetY = mean.toFloat())
+                    LineChart(
+                        listOf(days.indices.map { days[it] to recent[it].rmssdMs.toFloat() }, weekly),
+                        listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.primary),
+                        showPoints = false,
+                    )
+                    val status = HrvTrend.status(all, today)
                     Muted(
-                        "Latest ${values.last().roundToInt()} ms · your normal ${(mean - sd).roundToInt()}–${(mean + sd).roundToInt()} ms (line = average)." +
-                            if (base.size < 5) " A few more mornings make this more reliable." else "",
+                        if (status != null) "This week ${status.week.roundToInt()} ms; your normal is ${status.low.roundToInt()}–${status.high.roundToInt()}. The bright line is the 7-day average, the faint one single mornings."
+                        else HrvTrend.morningsNeeded(all, today).let { "$it more ${if (it == 1) "morning" else "mornings"} and Bear can show your normal range." },
                     )
                     Gap(8)
                     Text("Resting heart rate (bpm)", style = MaterialTheme.typography.labelLarge)

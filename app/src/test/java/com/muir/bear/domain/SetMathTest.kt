@@ -58,4 +58,15 @@ class SetMathTest {
         assertTrue(set(kind = SetKind.WARMUP).isWarmup)
         assertFalse(set(kind = SetKind.DROP).isWarmup)
     }
+
+    @Test fun unweightedLiftsAreBodyweightOnes() {
+        fun sets(n: Int, kg: Double?) = List(n) { WorkoutSet(workoutId = 1, exerciseId = 1, exerciseOrder = 0, setIndex = it, weightKg = kg, reps = 10, completed = true) }
+        val wr = ExerciseType.WEIGHT_REPS
+        assertTrue(isReallyBodyweight("Hanging Knee Raise", wr, sets(5, null)))
+        assertTrue(isReallyBodyweight("Cossack Squat", wr, sets(8, 0.0)))
+        assertFalse("too few to tell", isReallyBodyweight("Hanging Knee Raise", wr, sets(4, null)))
+        assertFalse("weighted once", isReallyBodyweight("Hanging Knee Raise", wr, sets(9, null) + sets(1, 5.0)))
+        assertFalse("already another type", isReallyBodyweight("Plank", ExerciseType.TIMED, sets(9, null)))
+        for (n in listOf("Seated Jumps", "Elevated Pigeon", "Deep Squat Hold", "Lateral Bound")) assertFalse(n, isReallyBodyweight(n, wr, sets(9, null)))
+    }
 }

@@ -2,7 +2,9 @@ package com.muir.bear
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.muir.bear.data.BodyWeight
+import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
+import com.muir.bear.data.MuscleData
 import com.muir.bear.data.SetKind
 import com.muir.bear.data.Setting
 import com.muir.bear.data.TemplateKind
@@ -132,6 +134,23 @@ class DataFlowsTest {
         assertEquals(480, recent.size)
         assertEquals(recent.sumOf { it.snoreSec }, old.sumOf { it.snoreSec })
         assertEquals(15, dao.sleep(ids[0])!!.awakeMin)
+    }
+
+    @Test fun wrongGuessesAboutExercisesArePutRightOnce() = runBlocking {
+        val raise = dao.insertExercise(Exercise(name = "Test Hanging Knee Raise", type = ExerciseType.WEIGHT_REPS, isCustom = true))
+        val mine = dao.insertExercise(Exercise(name = "Test Cable Row", type = ExerciseType.WEIGHT_REPS, isCustom = true, muscles = "traps"))
+        val wid = dao.insertWorkout(Workout(name = "Unweighted", startedAt = 1_000_000L, endedAt = 4_600_000L))
+        dao.insertSets(List(5) { WorkoutSet(workoutId = wid, exerciseId = raise, exerciseOrder = 0, setIndex = it, reps = 10, completed = true) })
+        dao.deleteSetting("exercises_corrected_v1")
+        MuscleData.correctOnce()
+        fun find(id: Long) = runBlocking { dao.allExercises().first { it.id == id } }
+        assertEquals(ExerciseType.BODYWEIGHT, find(raise).type)
+        assertEquals("abdominals", find(raise).muscles)
+        assertEquals("your own choice stays", "traps", find(mine).muscles)
+        // Changed back by hand: it stays that way.
+        dao.updateExercise(find(raise).copy(type = ExerciseType.WEIGHT_REPS))
+        MuscleData.correctOnce()
+        assertEquals(ExerciseType.WEIGHT_REPS, find(raise).type)
     }
 
     @Test fun restoreRefusesAFileThatIsNotABackup() = runBlocking {

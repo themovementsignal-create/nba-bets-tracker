@@ -39,7 +39,7 @@ Kotlin, Jetpack Compose, Material 3, Room (SQLite), Health Connect (Phase 3). Mi
 - [x] Create an exercise from any exercise picker (mid-workout, templates, swaps): "＋ Create" with name, type and rest, guessed from the name; reuses an existing or archived exercise of the same name.
 - [x] Training report: pick a period (this block, or the last 4/6/8/12 weeks) and share, copy or save one Markdown report: the program, every session, progress per exercise, hard sets per muscle, conditioning, sleep, HRV, bodyweight, check-ins and niggles, ending (optionally) with a request for the next block and the JSON format Bear imports. Made for pasting into a chat with Claude.
 - [x] Workout screen, game-day feel: ticks fill with bronze and one firm buzz; rest as a shot clock (last 5 s count in bronze); arena-horn buzzer with a TIME flash (horn / beep / buzz only); the current exercise bright, finished ones folded; finish summary that counts up
-- [x] History, PRs, estimated 1RM (Epley), per-exercise progress charts
+- [x] History, PRs, estimated 1RM (Epley, counting reps left in the tank when a set is rated), per-exercise progress charts
 - [ ] Import training templates from a CSV or JSON file (preview first; exercises matched by name, new ones added; nothing existing changed)
 - [ ] Supersets and warm-up exercises in templates (set in the template editor or the import file): partners go back to back with the rest after the round; warm-up sets don't count for progress or PRs (database v5)
 - [x] Strong CSV import (I'll attach an export; make the parser tolerant) — tested with sample files; confirm with a real export
@@ -77,12 +77,15 @@ Kotlin, Jetpack Compose, Material 3, Room (SQLite), Health Connect (Phase 3). Mi
 ## Phase 3b: Analytics without wearables
 Methods from published exercise science, built into the app (no copied code). Honest about uncertainty; no streaks or scores for their own sake.
 - [x] Muscles worked per exercise (free-exercise-db vocabulary, public domain) and an optional RPE per set
-- [x] RPE-adjusted estimated 1RM (RTS / Tuchscherer table) and a suggested load for a target RPE
+- [x] Estimated 1RM that counts reps left in the tank (one Epley formula everywhere; it replaced the RTS table, which disagreed with it) and a suggested load for a target RPE
 - [x] Hard sets per muscle per week
 - [x] Fitness and fatigue (Banister model) from session RPE × minutes, as the main training-load view
-- [x] Sleep debt and regularity
+- [ ] Fatigue is fair from the first weeks, read at the start of the day; a forgotten Finish ends at the last set; an unrated session gets the usual rating
+- [x] Sleep debt (a balance over the week: long nights pay back short ones) and regularity
+- [ ] Muscles read from the movement in the name, so custom exercises count too; the ones that can't be placed are listed on Insights
 - [x] Strength trends with gentle plateau flags
 - [x] Daily readiness on Today, built from sleep vs your baseline, check-in, fatigue and niggles (and HRV when available), always showing its reasons
+- [ ] HRV judged by the week: 7-day average against your own normal range (60 days, ± half a standard deviation), never one morning
 - [x] Morning HRV and resting heart rate with the phone camera (fingertip, 1 min of clean signal, exposure locked, pauses if your finger slips, live pulse and buzzes, quality-checked)
 - [x] Weekly summary
 - [x] Soft "bento" look across the app: rounded cards with a faint glow, big light numbers; Today as a grid of tiles (readiness gauge, sleep, steps, HRV) that count up and draw in once when it opens

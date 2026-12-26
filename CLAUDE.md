@@ -24,7 +24,9 @@
 
 ## Code map (`app/src/main/java/com/muir/bear/`)
 - `data/`: entities (`SetKind`, `ExerciseType`… as stored strings), DAO, seed, `Prefs`, `MuscleData`.
-- `domain/`: pure logic, all unit-tested: 1RM, plates, set scoring (`SetMath`), weekly load, Strong CSV, template import (incl. the `bear-program/1` JSON), training report (`BlockReport`), muscles, RPE, insights, readiness, PPG/HRV, Fuel, stairs, horn.
+- `domain/`: pure logic, all unit-tested: plates, set scoring (`SetMath`), weekly load, Strong CSV, template import (incl. the `bear-program/1` JSON), training report (`BlockReport`), muscles, insights, readiness, PPG, Fuel, stairs, horn.
+- One home per calculation; screens never work these out themselves: 1RM `domain/Strength` (Epley on reps done + reps left; PRs in `setScore` use reps done only), session minutes and load `domain/TrainingLoad`, fatigue `Insights.fitnessFatigue` then `carriedInto` (start of the day), HRV `domain/HrvTrend` (the week, never one reading), hard sets `volumeSets` in `InsightsScreen`, muscles `Muscles.lookup` (own list → exact name → movement → close name), a step reading's day `domain/StepDay`. The choices were checked against real training data: change one only with numbers.
+- `MuscleData.correctOnce` fixes Bear's own old mistakes about exercises once (marked by a setting); a new round needs a new key.
 - `io/DataIO.kt`: backup/restore (every table, read from the database itself), CSV export, Strong import. Daily copies are gzipped and only three kept (`domain/Backups`): Android drops the whole cloud backup if the app's data passes 25 MB.
 - `ui/`: Compose screens, one file per screen (`Screen` + routing in `AppRoot.kt`; shared bits in `Components.kt`, `LogScreens.kt`). The workout screen is `WorkoutScreen` + `WorkoutSetRow` + `RestClock` + `WorkoutDialogs`. Screens read the DAO directly (no ViewModels).
 - `timer/`: rest timer service; timed sets run work → rest → next set by themselves. `Buzzer` plays the horn from `domain/Horn.kt`.

@@ -47,6 +47,14 @@ fun setVolume(type: String, s: WorkoutSet): Double = when (type) {
     else -> 0.0
 }
 
+/**
+ * A lift logged as weight × reps that has never had a weight in five sets or more (Hanging Knee
+ * Raise from Strong): it's a bodyweight one. Jumps, stretches and holds are left alone.
+ */
+fun isReallyBodyweight(name: String, type: String, ticked: List<WorkoutSet>): Boolean =
+    type == ExerciseType.WEIGHT_REPS && !Muscles.isNotStrength(name) && !name.contains("hold", ignoreCase = true) &&
+        ticked.count { (it.reps ?: 0) > 0 } >= 5 && ticked.all { (it.weightKg ?: 0.0) == 0.0 }
+
 fun scoreLabel(type: String) = when (type) {
     ExerciseType.TIMED -> "Longest hold (s)"
     ExerciseType.LOAD_DISTANCE -> "Best load × distance (kg·m)"

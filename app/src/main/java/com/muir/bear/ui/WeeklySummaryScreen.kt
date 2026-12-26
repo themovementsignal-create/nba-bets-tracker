@@ -32,6 +32,7 @@ import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Dashboard
+import com.muir.bear.domain.HrvTrend
 import com.muir.bear.domain.Insights
 import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Muscles
@@ -112,8 +113,7 @@ fun WeeklySummaryScreen(nav: Nav) {
         if (lifts.isNotEmpty()) add(Section("Progress", lifts))
 
         // Volume gaps
-        val vol = working.plus(sets.filter { it.completed && exercises[it.exerciseId]?.type == ExerciseType.BODYWEIGHT && workouts[it.workoutId]?.endedAt != null })
-            .map { s -> exercises.getValue(s.exerciseId).let { e -> Insights.SetForVolume(dayOf(s), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.isWarmup) } }
+        val vol = volumeSets(sets, exercises, workouts)
         val week = Insights.setsPerMuscle(vol, from, to)
         val before = Insights.setsPerMuscle(vol, from - 28, from - 1)
         val top = week.entries.sortedByDescending { it.value }.take(4).map { "${Muscles.label(it.key)} ${Calc.fmt(Calc.round2(it.value))}" }
@@ -131,10 +131,11 @@ fun WeeklySummaryScreen(nav: Nav) {
             if (st != null) add("Sleep: %.1f h a night over %d %s, %.1f h short of your %s h need.".format(st.avgHours, st.nights, if (st.nights == 1) "night" else "nights", st.debtHours, Calc.fmt(sleepNeed)))
             else add("No sleep logged.")
             if (hrvWeek.isNotEmpty()) {
-                val avg = hrvWeek.map { it.rmssdMs }.average()
+                val avg = HrvTrend.average(hrvWeek.map { it.forTrend() })
                 val rhr = hrvWeek.map { it.heartRate }.average()
-                add("HRV ${avg.roundToInt()} ms, resting HR ${rhr.roundToInt()} bpm (${hrvWeek.size} readings)" +
-                    (if (hrvPrev.isNotEmpty()) ", ${"%+d".format((avg - hrvPrev.map { it.rmssdMs }.average()).roundToInt())} ms vs the week before." else "."))
+                val prev = HrvTrend.average(hrvPrev.map { it.forTrend() })
+                add((avg?.let { "HRV ${it.roundToInt()} ms, resting" } ?: "Resting") + " HR ${rhr.roundToInt()} bpm (${hrvWeek.size} readings)" +
+                    (if (avg != null && prev != null) ", ${"%+d".format((avg - prev).roundToInt())} ms vs the week before." else "."))
             }
             val nig = niggles.filter { inWeek(it.at.toLocalDate().toEpochDay()) && it.severity >= 3 }.distinctBy { it.region + it.side }
             if (nig.isNotEmpty()) add("Niggles: " + nig.joinToString(", ") { "${if (it.side == "Centre") "" else it.side.lowercase() + " "}${it.region.lowercase()} ${it.severity}/10" } + ".")
