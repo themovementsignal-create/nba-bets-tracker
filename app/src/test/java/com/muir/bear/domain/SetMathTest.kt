@@ -46,6 +46,7 @@ class SetMathTest {
 
     @Test fun describesByType() {
         assertEquals("102.5 × 5", describeSet(ExerciseType.WEIGHT_REPS, set(102.5, 5)))
+        assertEquals("no weight noted", "12 reps", describeSet(ExerciseType.WEIGHT_REPS, set(null, 12)))
         assertEquals("+10 × 6", describeSet(ExerciseType.BODYWEIGHT, set(10.0, 6)))
         assertEquals("BW × 12", describeSet(ExerciseType.BODYWEIGHT, set(null, 12)))
         assertEquals("-20 × 8", describeSet(ExerciseType.BODYWEIGHT, set(-20.0, 8)))
@@ -81,5 +82,53 @@ class SetMathTest {
         assertFalse("weighted once", isReallyBodyweight("Hanging Knee Raise", wr, sets(9, null) + sets(1, 5.0)))
         assertFalse("already another type", isReallyBodyweight("Plank", ExerciseType.TIMED, sets(9, null)))
         for (n in listOf("Seated Jumps", "Elevated Pigeon", "Deep Squat Hold", "Lateral Bound")) assertFalse(n, isReallyBodyweight(n, wr, sets(9, null)))
+    }
+
+    private val wr = ExerciseType.WEIGHT_REPS
+
+    @Test fun emptyBoxesStandForLastTimeThenTheSetAboveThenTheTarget() {
+        val open = set().copy(target = "8-10 · 40 kg")
+        fun WorkoutSet.box() = weightKg to reps
+        assertEquals(50.0 to 9, open.filled(wr, set(kg = 50.0, reps = 9), set(kg = 60.0, reps = 5)).box())
+        assertEquals(60.0 to 5, open.filled(wr, null, set(kg = 60.0, reps = 5)).box())
+        assertEquals(40.0 to 8, open.filled(wr, null, null).box())
+        assertEquals("what you typed stays", 55.0 to 8, open.copy(weightKg = 55.0).filled(wr, null, null).box())
+        assertEquals("nothing known", null to null, set().filled(wr, null, null).box())
+        assertEquals("bodyweight starts at nothing added", 0.0 to 12, set().copy(target = "12").filled(ExerciseType.BODYWEIGHT, null, null).box())
+        // An old import with only reps on a hold says nothing about the seconds.
+        assertEquals(30, set().copy(target = "30s").filled(ExerciseType.TIMED, set(reps = 15, sec = 0), null).seconds)
+        assertEquals(20.0, set().copy(target = "20m/side").filled(ExerciseType.LOAD_DISTANCE, null, null).distanceM!!, 1e-9)
+    }
+
+    @Test fun plansSayOnlyWhatIsKnown() {
+        assertEquals("62.5 × 7", describePlan(wr, set(kg = 62.5, reps = 7)))
+        assertEquals("8 reps", describePlan(wr, set(reps = 8)))
+        assertEquals("", describePlan(wr, set()))
+        assertEquals("20s a side", describePlan(ExerciseType.TIMED, set(sec = 20).copy(target = "20s/side")))
+        assertEquals("", describePlan(ExerciseType.TIMED, set()))
+        assertEquals("28 kg × 30 m", describePlan(ExerciseType.LOAD_DISTANCE, set(kg = 28.0, m = 30.0)))
+        assertEquals("8-10 reps", targetWords(wr, "8-10 · 40 kg"))
+        assertEquals("8-10/side", targetWords(wr, "8-10/side"))
+        assertEquals("30s", targetWords(ExerciseType.TIMED, "30s"))
+        assertEquals("", targetWords(wr, ""))
+    }
+
+    @Test fun onlyTheBestSetIsTheRecord() {
+        fun done(id: Long, kg: Double, reps: Int, kind: String = "") = set(kg = kg, reps = reps, kind = kind).copy(id = id, completed = true)
+        val sets = listOf(done(1, 140.0, 5, SetKind.WARMUP), done(2, 105.0, 5), done(3, 110.0, 5), done(4, 110.0, 5), done(5, 130.0, 5).copy(completed = false))
+        assertEquals("the first to reach it", 3L, recordIn(wr, sets, 116.7, 80.0)!!.id)
+        assertEquals(null, recordIn(wr, sets, 200.0, 80.0))
+        assertEquals("a first time isn't a record", null, recordIn(wr, sets, 0.0, 80.0))
+        assertTrue(beats(wr, sets[1], set(kg = 100.0, reps = 5), 80.0))
+        assertFalse("the same again", beats(wr, sets[1], set(kg = 105.0, reps = 5), 80.0))
+        assertFalse("not done yet", beats(wr, sets[4], set(kg = 100.0, reps = 5), 80.0))
+        assertFalse(beats(wr, sets[1], null, 80.0))
+    }
+
+    @Test fun scoresHaveUnits() {
+        assertEquals("79 kg", scoreText(wr, 79.2))
+        assertEquals("45 s", scoreText(ExerciseType.TIMED, 45.0))
+        assertEquals("12 reps", scoreText(ExerciseType.BODYWEIGHT, 12.3))
+        assertEquals("under 1 rep", scoreText(ExerciseType.BODYWEIGHT, 0.8))
     }
 }

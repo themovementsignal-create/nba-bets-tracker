@@ -173,3 +173,21 @@ fun HalfGauge(fraction: Float, modifier: Modifier = Modifier) {
         if (shown > 0.02f) drawCircle(dot, stroke * 0.85f, Offset(c.x + (r * kotlin.math.cos(angle)).toFloat(), c.y + (r * kotlin.math.sin(angle)).toFloat()))
     }
 }
+
+/**
+ * Lets the UI test switch off list-item move animations: they start inside a layout pass, which
+ * the Compose test clock can't handle (issuetracker.google.com/issues/325299275). Always on in the app.
+ */
+object Motion {
+    /** Off in tests: animations keep Compose busy and make UI tests flaky. */
+    @Volatile var animateLists = true
+    /** Small extras that move by themselves: also off when the phone asks for less motion. */
+    val lively: Boolean get() = animateLists && android.animation.ValueAnimator.areAnimatorsEnabled()
+    /** When the current screen opened: cards only animate in just after that, never on scroll. */
+    @Volatile var openedAt = 0L
+    /** Cards animated since then, for a small stagger. */
+    @Volatile var risen = 0
+
+    fun screenOpened() { openedAt = android.os.SystemClock.uptimeMillis(); risen = 0 }
+    fun justOpened(windowMs: Long = 900): Boolean = animateLists && android.os.SystemClock.uptimeMillis() - openedAt < windowMs
+}

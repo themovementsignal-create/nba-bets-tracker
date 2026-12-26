@@ -4,13 +4,16 @@ package com.muir.bear.ui
 
 import com.muir.bear.data.isWarmup
 import com.muir.bear.data.SetKind
-import com.muir.bear.domain.setScore
+import com.muir.bear.domain.filled
+import com.muir.bear.domain.targetWords
 import com.muir.bear.domain.describeSet
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
-import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -64,7 +67,6 @@ import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.muir.bear.Graph
-import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
@@ -101,27 +103,26 @@ internal fun fieldLabels(type: String) = when (type) {
     else -> "KG" to "REPS"
 }
 
-/** Parses a template target like "5", "8-10", "30s", "20m" into a placeholder for the second field. */
-internal fun targetPlaceholder(target: String): String = Regex("\\d+(\\.\\d+)?").find(target)?.value ?: ""
+/** The same two boxes, for a screen reader. */
+private fun fieldNames(type: String) = when (type) {
+    ExerciseType.TIMED -> "kilograms" to "seconds"
+    ExerciseType.LOAD_DISTANCE -> "kilograms" to "metres"
+    ExerciseType.FLOORS -> "minutes" to "floors"
+    else -> "kilograms" to "reps"
+}
 
+/**
+ * One set: its number and last time (or, in a round, the exercise's name), two boxes and the tick.
+ * [rest] is what follows it, in seconds: 0 mid-round. [runsOn] = a timed set's countdown carries on into the next one.
+ */
 @Composable
-internal fun SetRow(
-    exercise: Exercise,
-    set: WorkoutSet,
-    label: String,
-    prev: WorkoutSet?,
-    above: WorkoutSet?,
-    prBest: Double,
-    isNext: Boolean = false,
-    restAfter: Boolean = true,
-    /** The sets still to do after this one in the exercise (a timed set's intervals run on into them). */
-    followers: List<WorkoutSet> = emptyList(),
-) {
-    val bodyKg = LocalBodyKg.current
+internal fun SetRow(entry: Entry, i: Int, isNext: Boolean, inRound: Boolean, rest: Int, runsOn: Boolean, running: Boolean, onHistory: () -> Unit) {
     val dao = Graph.dao
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val type = exercise.type
+    val set = entry.sets[i]
+    val type = entry.type
+    val prev = entry.before[i]
 
     fun secondOf(x: WorkoutSet?) = when (type) {
         ExerciseType.TIMED -> x?.seconds?.toString()
@@ -136,11 +137,10 @@ internal fun SetRow(
     var weight by remember(set.id) { mutableStateOf(Calc.fmt(firstOf(set))) }
     var second by remember(set.id) { mutableStateOf(secondOf(set).orEmpty()) }
 
-    // Placeholders: last session's numbers, else the set above in this workout, else the template target.
-    // …or the starting load written in the target ("5 · 100 kg").
-    val targetLoad = Regex("(\\d+(?:\\.\\d+)?)\\s*kg").find(set.target)?.groupValues?.get(1)
-    val weightHint = (firstOf(prev) ?: firstOf(above))?.let { Calc.fmt(it) } ?: targetLoad ?: if (type == ExerciseType.BODYWEIGHT) "0" else ""
-    val secondHint = secondOf(prev) ?: secondOf(above) ?: targetPlaceholder(set.target)
+    // What the empty boxes stand for, in grey: one tap on the tick logs exactly these.
+    val hint = set.copy(weightKg = null, reps = null, seconds = null, distanceM = null).filled(type, prev, entry.shown.getOrNull(i - 1))
+    val weightHint = Calc.fmt(firstOf(hint))
+    val secondHint = secondOf(hint).orEmpty()
 
     fun build(completed: Boolean, w: String, s: String): WorkoutSet {
         val wVal = Calc.parseNumber(w)
@@ -158,8 +158,8 @@ internal fun SetRow(
     }
 
     fun toggle() {
-        val running = RestTimer.state.value
-        if (!set.completed && running?.midSet == true && running.setId == set.id) {
+        val live = RestTimer.state.value
+        if (!set.completed && live?.midSet == true && live.setId == set.id) {
             // Tapped during the "on" countdown: done early, straight to what's next (the other side, or rest).
             RestTimer.skip(context)
             return
@@ -168,149 +168,150 @@ internal fun SetRow(
             scope.launch { dao.updateSet(build(false, weight, second).copy(completedAt = null)) }
             if (RestTimer.state.value?.setId == set.id) RestTimer.stop(context)
         } else {
-            // One tap: empty fields take the previous / target values.
             if (weight.isBlank()) weight = weightHint
             if (second.isBlank()) second = secondHint
             // Timed set (bike sprint, run, hold): count the seconds down first; when they run out the
             // set is ticked and the rest starts by itself, then the next set, and so on.
             val workSecs = Calc.parseNumber(second)?.toInt() ?: 0
-            // Mid-superset it's the same, without the rest: that comes after the round.
             if (type == ExerciseType.TIMED && workSecs > 0) {
                 scope.launch { dao.updateSet(build(false, weight, second)) }
                 thunk(context)
-                val upNext = followers.map { f -> f.id to (f.seconds ?: targetPlaceholder(f.target).toDoubleOrNull()?.toInt() ?: workSecs) }
-                    .filter { it.second > 0 }
-                RestTimer.startWork(context, workSecs, set.id, if (restAfter) exercise.restSeconds else 0, upNext, Rounds.perSide(set.target))
+                val upNext = if (!runsOn) emptyList() else (i + 1 until entry.sets.size).filter { !entry.sets[it].completed }
+                    .map { entry.sets[it].id to (entry.shown[it].seconds ?: workSecs) }.filter { it.second > 0 }
+                RestTimer.startWork(context, workSecs, set.id, rest, upNext, Rounds.perSide(set.target))
                 return
             }
             scope.launch { dao.updateSet(build(true, weight, second).copy(completedAt = System.currentTimeMillis())) }
             thunk(context)
-            // Mid-superset: straight on to the partner exercise; the rest comes after the round.
-            if (restAfter) RestTimer.start(context, exercise.restSeconds, set.id)
+            if (rest > 0) RestTimer.start(context, rest, set.id)
+            // Straight on to the next: the rest from before is over, it mustn't buzz halfway through this one.
+            else if (live != null && !live.midSet && live.setId != null) RestTimer.stop(context)
         }
     }
 
     var menu by remember { mutableStateOf(false) }
     var rpeMenu by remember { mutableStateOf(false) }
+    var trend by remember { mutableStateOf(false) }
     if (rpeMenu) RpeDialog(set.rpe, onDismiss = { rpeMenu = false }) { v ->
         rpeMenu = false
         scope.launch { dao.updateSet(set.copy(rpe = v)) }
     }
     val done = set.completed
-    val isPr = done && !set.isWarmup && prBest > 0 && setScore(type, set, bodyKg) > prBest
-    // Ticking fills the row with bronze from left to right; a new best gets one soft shimmer.
+    val isRecord = set.id == entry.record
+    // Ticking fills the row with bronze from left to right; a record gets one soft sweep of light.
     val fill = remember(set.id) { Animatable(if (done) 1f else 0f) }
     LaunchedEffect(done) { if (done) fill.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) else fill.snapTo(0f) }
-    val wasPr = remember(set.id) { isPr }
-    val shimmer = remember(set.id) { Animatable(0f) }
-    LaunchedEffect(isPr) { if (isPr && !wasPr) { shimmer.snapTo(0f); shimmer.animateTo(1f, tween(1_100, easing = FastOutSlowInEasing)) } }
+    val wasRecord = remember(set.id) { isRecord }
+    val shine = remember(set.id) { Animatable(0f) }
+    LaunchedEffect(isRecord) { if (isRecord && !wasRecord) { shine.snapTo(0f); shine.animateTo(1f, tween(450, 250, FastOutSlowInEasing)) } }
     val primary = MaterialTheme.colorScheme.primary
-    Column {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(shape)
             .drawBehind {
-                val r = CornerRadius(14.dp.toPx())
-                if (fill.value > 0f) drawRoundRect(primary.copy(alpha = 0.18f), size = Size(size.width * fill.value, size.height), cornerRadius = r)
-                val v = shimmer.value
+                if (fill.value > 0f) drawRoundRect(primary.copy(alpha = 0.18f), size = Size(size.width * fill.value, size.height), cornerRadius = CornerRadius(14.dp.toPx()))
+                val v = shine.value
                 if (v > 0f && v < 1f) {
                     val band = size.width * 0.35f
                     val x = -band + (size.width + band) * v
-                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, primary.copy(alpha = 0.45f), Color.Transparent), startX = x, endX = x + band))
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, primary.copy(alpha = 0.35f), Color.Transparent), startX = x, endX = x + band))
                 }
             }
-            .then(if (isNext) Modifier.border(1.5.dp, primary, RoundedCornerShape(14.dp)) else Modifier)
+            .then(if (isNext) Modifier.border(1.dp, primary.copy(alpha = 0.5f), shape) else Modifier)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(SetCol)) {
-            Column(
-                Modifier.fillMaxWidth().clickable { menu = true }.padding(vertical = if (set.rpe != null) 4.dp else 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    label,
-                    textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.Bold,
-                    color = if (set.isWarmup) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-                )
-                set.rpe?.let {
-                    Text("@${Calc.fmt(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                listOf(SetKind.NORMAL to "Normal set", SetKind.WARMUP to "Warm-up", SetKind.DROP to "Drop set", SetKind.FAILURE to "To failure").forEach { (k, name) ->
-                    DropdownMenuItem(text = { Text(name) }, onClick = { menu = false; scope.launch { dao.updateSet(set.copy(kind = k)) } })
-                }
-                if (!set.isWarmup) {
-                    DropdownMenuItem(
-                        text = { Text(if (set.rpe == null) "Set effort (RPE)…" else "Effort: RPE ${Calc.fmt(set.rpe)}…") },
-                        onClick = { menu = false; rpeMenu = true },
-                    )
-                }
-                DropdownMenuItem(text = { Text("Delete set") }, onClick = { menu = false; scope.launch { dao.deleteSet(set) } })
-            }
+        val mark: @Composable () -> Unit = {
+            if (isRecord) { HGap(5); Trophy() } else if (entry.beat(i)) { HGap(5); SmallArrow(label = "More than last time") }
         }
-        // Previous: tap to copy last session's numbers into this set.
-        val copyPrev = if (prev != null) Modifier.clickable {
-            weight = Calc.fmt(prev.weightKg)
-            second = secondOf(prev).orEmpty()
-            save(weight, second)
-        } else Modifier
-        if (isPr) {
-            Text(
-                "🏆 PR",
-                Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.tertiary,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
+        if (inRound) {
+            // The exercise and what to aim for. Tap it for how it's going, and for this set's options.
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable { trend = true }.padding(start = 8.dp, end = 6.dp), contentAlignment = Alignment.CenterStart) {
+                Column {
+                    Text(entry.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val advice = entry.advice
+                        val words = targetWords(type, set.target)
+                        FinePrint(
+                            when {
+                                set.isWarmup -> "Warm-up"
+                                done -> prev?.let { describeSet(type, it) } ?: words.ifEmpty { "First time" }
+                                advice != null -> "Try ${Calc.fmt(advice.kg)} × ${set.target.substringBefore(" · ").trim().ifEmpty { "${advice.reps}" }}"
+                                words.isNotEmpty() -> words
+                                else -> prev?.let { "Last ${describeSet(type, it)}" } ?: "First time"
+                            },
+                            Modifier.weight(1f, fill = false),
+                        )
+                        if (!done && advice != null && advice.direction != 0) { HGap(5); AdviceArrow(advice) }
+                        mark()
+                        if (done) set.rpe?.let { FinePrint("  @${Calc.fmt(it)}", color = primary) }
+                    }
+                }
+                TrendCard(entry, trend, { trend = false }, onHistory, onSetOptions = { trend = false; menu = true })
+                SetMenu(set, menu, { menu = false }, onEffort = { menu = false; rpeMenu = true })
+            }
         } else {
-            // Beat last time's set: a small bronze ▲.
-            val beat = done && prev != null && !set.isWarmup && setScore(type, set, bodyKg) > setScore(type, prev, bodyKg) + 1e-9
-            Row(Modifier.weight(1f).then(copyPrev).padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Last time's set, else the short target ("8-10/side"; the load is in the kg box and the header).
-                val shortTarget = set.target.substringBefore(" · ").trim()
+            Box(Modifier.width(SetCol).heightIn(min = 48.dp).clickable { menu = true }, contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(entry.labels[i], fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = if (set.isWarmup) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
+                    set.rpe?.let { Text("@${Calc.fmt(it)}", style = MaterialTheme.typography.labelSmall, color = primary) }
+                }
+                SetMenu(set, menu, { menu = false }, onEffort = { menu = false; rpeMenu = true })
+            }
+            // Previous: tap to copy last session's numbers into this set.
+            val copyPrev = if (prev != null) Modifier.clickable(onClickLabel = "Copy last time") {
+                weight = Calc.fmt(firstOf(prev))
+                second = secondOf(prev).orEmpty()
+                save(weight, second)
+            } else Modifier
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).then(copyPrev).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Never done before: what this set aims for, when the sets differ (the header has it when they don't).
+                val aim = set.target.substringBefore(" · ").trim().takeIf { it.isNotEmpty() && it != entry.target.substringBefore(" · ").trim() }
                 Text(
-                    prev?.let { describeSet(type, it) } ?: if (shortTarget.isNotEmpty()) shortTarget else "—",
+                    prev?.let { describeSet(type, it) } ?: aim?.let { "Aim $it" } ?: "–",
                     Modifier.weight(1f, fill = false),
-                    style = if (prev == null && shortTarget.length > 6) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                if (beat) Text(" ▲", style = MaterialTheme.typography.bodyMedium, color = primary, fontWeight = FontWeight.SemiBold)
+                mark()
             }
         }
-        SetInput(weight, { weight = it; save(it, second) }, weightHint, KgCol, decimal = true, imeAction = ImeAction.Next, done = done)
+        val what = "${entry.name}, set ${i + 1}"
+        val (first, secondName) = fieldNames(type)
+        SetInput(weight, { weight = it; save(it, second) }, weightHint, KgCol, decimal = true, imeAction = ImeAction.Next, done = done, label = "$what, $first")
         Spacer(Modifier.width(ColGap))
-        SetInput(second, { second = it; save(weight, it) }, secondHint, SecondCol, decimal = type == ExerciseType.LOAD_DISTANCE, imeAction = ImeAction.Done, done = done)
+        SetInput(second, { second = it; save(weight, it) }, secondHint, SecondCol, decimal = type == ExerciseType.LOAD_DISTANCE, imeAction = ImeAction.Done, done = done, label = "$what, $secondName")
         Spacer(Modifier.width(ColGap))
         Box(
             Modifier
                 .size(CheckCol, 48.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
-                .clickable { toggle() },
+                .background(if (done) primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { toggle() }
+                .testTag("tick")
+                .semantics { contentDescription = (if (done) "Undo " else if (type == ExerciseType.TIMED && !running) "Start " else "Done ") + what },
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                "✓",
-                style = MaterialTheme.typography.titleLarge,
-                color = if (done) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (type == ExerciseType.TIMED && !done && !running) PlayMark(muted) else TickMark(if (done) MaterialTheme.colorScheme.onPrimary else muted)
         }
     }
-    // A new best on a lifted set: say what moved, in one line.
-    if (isPr && type == ExerciseType.WEIGHT_REPS) {
-        Text(
-            "est. 1RM ${Calc.fmt(halfKg(prBest))} → ${Calc.fmt(halfKg(setScore(type, set, bodyKg)))} kg",
-            Modifier.padding(start = SetCol + 4.dp, bottom = 2.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = primary,
-        )
-    }
+}
+
+/** What kind of set it is, how hard it was, or gone. */
+@Composable
+private fun SetMenu(set: WorkoutSet, open: Boolean, onDismiss: () -> Unit, onEffort: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val dao = Graph.dao
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        listOf(SetKind.NORMAL to "Normal set", SetKind.WARMUP to "Warm-up", SetKind.DROP to "Drop set", SetKind.FAILURE to "To failure").forEach { (k, name) ->
+            DropdownMenuItem(text = { Text(name) }, onClick = { onDismiss(); scope.launch { dao.updateSet(set.copy(kind = k)) } })
+        }
+        if (!set.isWarmup) {
+            DropdownMenuItem(text = { Text(if (set.rpe == null) "Set effort (RPE)…" else "Effort: RPE ${Calc.fmt(set.rpe)}…") }, onClick = onEffort)
+        }
+        DropdownMenuItem(text = { Text("Delete set") }, onClick = { onDismiss(); scope.launch { dao.deleteSet(set) } })
     }
 }
 
@@ -327,30 +328,6 @@ private fun thunk(context: android.content.Context) {
             if (android.os.Build.VERSION.SDK_INT >= 29) android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_HEAVY_CLICK)
             else android.os.VibrationEffect.createOneShot(35, 255),
         )
-    }
-}
-
-private val RpeValues = listOf(6.0, 7.0, 8.0, 9.0, 10.0)
-
-/** Slim, optional effort row under a just-ticked set: one tap, or ignore it. */
-@Composable
-internal fun RpePrompt(set: WorkoutSet) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, top = 2.dp, bottom = 2.dp).testTag("rpePrompt"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("How hard?", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("10 = nothing left · 8 = 2 reps left", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
-        }
-        RpeValues.forEach { v ->
-            Box(
-                Modifier.padding(start = 4.dp).size(36.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp))
-                    .clickable { Graph.scope.launch { Graph.dao.updateSet(set.copy(rpe = v)) } },
-                contentAlignment = Alignment.Center,
-            ) { Text(Calc.fmt(v), style = MaterialTheme.typography.labelLarge) }
-        }
     }
 }
 
@@ -385,6 +362,7 @@ private fun SetInput(
     decimal: Boolean,
     imeAction: ImeAction,
     done: Boolean,
+    label: String,
 ) {
     // Big and light, readable at arm's length.
     val textStyle = MaterialTheme.typography.headlineSmall.numerals().copy(
@@ -401,7 +379,7 @@ private fun SetInput(
         textStyle = textStyle,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number, imeAction = imeAction),
-        modifier = Modifier.width(width).height(48.dp),
+        modifier = Modifier.width(width).height(48.dp).semantics { contentDescription = label },
         decorationBox = { inner ->
             Box(Modifier.fillMaxSize().background(boxColor, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                 if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = textStyle.copy(color = hintColor))

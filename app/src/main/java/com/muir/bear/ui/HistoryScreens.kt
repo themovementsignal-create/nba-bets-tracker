@@ -3,6 +3,7 @@
 package com.muir.bear.ui
 
 import com.muir.bear.data.isWarmup
+import com.muir.bear.domain.scoreText
 import com.muir.bear.domain.setScore
 import com.muir.bear.domain.setVolume
 import com.muir.bear.domain.scoreLabel
@@ -257,7 +258,7 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         SummaryTile("Sets", done.size.toString(), Modifier.weight(1f))
-                        SummaryTile("PRs", if (prs.isNotEmpty()) "🏆 ${prs.size}" else "0", Modifier.weight(1f))
+                        SummaryTile("PRs", prs.size.toString(), Modifier.weight(1f)) { if (prs.isNotEmpty()) Trophy(18.dp) }
                     }
                 }
                 if (prs.isNotEmpty()) item {
@@ -267,7 +268,7 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                 Text(ex?.name ?: "…", Modifier.weight(1f))
                                 Text(
-                                    if (ex?.type == ExerciseType.WEIGHT_REPS) "est. 1RM ${Calc.fmt(halfKg(bar))} → ${Calc.fmt(halfKg(best))} kg" else "new best",
+                                    if (ex?.type == ExerciseType.WEIGHT_REPS) "est. 1RM ${Calc.fmt(halfKg(bar))} → ${Calc.fmt(halfKg(best))} kg" else "${scoreText(ex?.type.orEmpty(), bar)} → ${scoreText(ex?.type.orEmpty(), best)}",
                                     color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
@@ -295,10 +296,10 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                 SectionCard(ex?.name ?: "…", onClick = ex?.let { { nav.go(Screen.ExerciseDetail(it.id)) } }) {
                     group.sortedBy { it.setIndex }.forEachIndexed { i, s ->
                         val isPr = s == bestHere && prBar > 0 && setScore(type, s, bodyKg) > prBar
-                        Row {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${if (s.isWarmup) "W" else (i + 1).toString()}  ", fontWeight = FontWeight.Bold)
                             Text(describeSet(type, s), Modifier.weight(1f))
-                            if (isPr) Text("🏆 PR", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+                            if (isPr) Trophy(16.dp)
                         }
                     }
                 }
@@ -316,11 +317,14 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
 }
 
 @Composable
-private fun SummaryTile(label: String, value: String, modifier: Modifier) {
+private fun SummaryTile(label: String, value: String, modifier: Modifier, mark: @Composable () -> Unit = {}) {
     Column(modifier.bentoSurface(glowFor(label)).padding(16.dp)) {
         CardLabel(label)
         Gap(6)
-        BigNumber(value, MaterialTheme.typography.displaySmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigNumber(value, MaterialTheme.typography.displaySmall)
+            mark()
+        }
     }
 }
 

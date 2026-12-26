@@ -106,21 +106,17 @@ object Actions {
         }
     }
 
-    suspend fun moveExercise(workoutId: Long, exerciseOrder: Int, delta: Int) {
-        val all = dao.sets(workoutId)
-        val orders = all.map { it.exerciseOrder }.distinct().sorted()
-        val idx = orders.indexOf(exerciseOrder)
-        val otherIdx = idx + delta
-        if (idx < 0 || otherIdx !in orders.indices) return
-        val other = orders[otherIdx]
-        Graph.db.withTransaction {
-            all.forEach { s ->
-                when (s.exerciseOrder) {
-                    exerciseOrder -> dao.updateSet(s.copy(exerciseOrder = other))
-                    other -> dao.updateSet(s.copy(exerciseOrder = exerciseOrder))
-                }
-            }
-        }
+    /** One more set of each of these exercises. */
+    suspend fun addRound(workoutId: Long, exerciseOrders: List<Int>) = Graph.db.withTransaction { exerciseOrders.forEach { addSet(workoutId, it) } }
+
+    /**
+     * Puts exercises together to go round ([letter]), or takes them apart (""), and saves the order
+     * they're then in. [groupIds] as in [reorderExercises]. Only this workout changes, never its template.
+     */
+    suspend fun setSuperset(workoutId: Long, groupIds: Collection<Long>, letter: String, order: List<Long>? = null) = Graph.db.withTransaction {
+        dao.sets(workoutId).groupBy { it.exerciseOrder }.values.filter { g -> g.minOf { it.id } in groupIds }.flatten()
+            .filter { it.superset != letter }.forEach { dao.updateSet(it.copy(superset = letter)) }
+        if (order != null) reorderExercises(workoutId, order)
     }
 
     /** Saves a new exercise order. [groupIds] identify each exercise group by its first set id. */
@@ -167,12 +163,4 @@ object Actions {
             .filter { !it.retired && sessionType in Calc.tags(it.defaultFor) }
             .forEach { dao.insertGearUsage(GearUsage(gearId = it.id, sessionType = sessionType, sessionId = sessionId, at = at)) }
     }
-
-    /** Sets from the most recent finished workout containing this exercise (excluding [workoutId]). */
-    suspend fun previousSets(exerciseId: Long, workoutId: Long): List<WorkoutSet> {
-        val h = dao.history(exerciseId, workoutId)
-        val last = h.firstOrNull()?.set?.workoutId ?: return emptyList()
-        return h.filter { it.set.workoutId == last }.map { it.set }.filter { !it.isWarmup }
-    }
 }
-
