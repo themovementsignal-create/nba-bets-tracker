@@ -45,4 +45,31 @@ class LiftTrendTest {
         assertEquals(Verdict.UP, v.verdict)
         assertEquals(45.0, v.recent!!, 1e-9)
     }
+
+    @Test fun theLongViewKeepsUnratedYears() {
+        val h = (session(3, 62.0) + session(10, 60.0) + session(400, 50.0, rpe = null) + session(500, 48.0, rpe = null))
+        fun line(all: Boolean) = LiftTrend.line(ExerciseType.WEIGHT_REPS, h, Long.MIN_VALUE, 80.0, { it }, keepAll = all)
+        assertEquals(2, line(false).points.size)
+        assertEquals(4, line(true).points.size)
+        assertTrue(line(true).repsOnly && !line(false).repsOnly)
+    }
+
+    @Test fun onlyClearHighsAreMarked() {
+        assertEquals(setOf(1, 4), LiftTrend.highs(listOf(100.0, 104.0, 103.0, 104.5, 110.0, 109.0).mapIndexed { i, v -> i.toLong() to v }))
+        assertTrue(LiftTrend.highs(emptyList()).isEmpty())
+    }
+
+    /** A list and the lift's own page must never disagree. */
+    @Test fun aRowSaysWhatThePageSays() {
+        fun row(vararg s: Pair<Int, Double>) = LiftTrend.summary(s.map { (ago, kg) -> today - ago to listOf(Strength.Lift(kg, 5, 8.0)) }, today)
+        assertEquals("+10% on the 4 weeks before", row(3 to 66.0, 35 to 60.0)!!.note)
+        assertEquals("Steady on the 4 weeks before", row(3 to 58.8, 35 to 60.0)!!.note)
+        assertEquals("Flat for 4 weeks", row(3 to 59.0, 10 to 59.0, 17 to 59.0, 31 to 60.0, 38 to 60.0, 45 to 60.0)!!.note)
+        // Three sessions each side and clearly down: that's a drop, not "flat".
+        assertEquals("-10% on the 4 weeks before", row(3 to 54.0, 10 to 54.0, 17 to 54.0, 31 to 60.0, 38 to 60.0, 45 to 60.0)!!.note)
+        assertEquals("New in the last 4 weeks", row(3 to 60.0)!!.note)
+        assertEquals("Not done in the last 4 weeks", row(40 to 60.0)!!.note)
+        assertTrue(row(3 to 66.0, 35 to 60.0)!!.up && !row(3 to 60.0, 35 to 60.0)!!.up)
+        assertEquals(null, row(100 to 60.0))
+    }
 }

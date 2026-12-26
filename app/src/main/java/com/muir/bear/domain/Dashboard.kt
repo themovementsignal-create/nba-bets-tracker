@@ -18,7 +18,7 @@ object Dashboard {
         GEAR("gear", "Gear"),
         LIFTS("lifts", "Key lifts"),
         MONTH("month", "Sessions this month"),
-        LOAD("load", "Weekly load"),
+        LOAD("load", "Load this week"),
         WEEK("week", "This week"),
         BODYWEIGHT("bodyweight", "Bodyweight trend"),
         SLEEP_PERF("sleepperf", "Sleep vs performance"),

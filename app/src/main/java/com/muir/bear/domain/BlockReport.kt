@@ -253,7 +253,12 @@ object BlockReport {
         /** An exercise done 3+ times whose last best is no better than its first. */
         val stalled: Pair<String, Int>?,
         val sleepHours: Double?,
+        /** Every exercise done 2+ times, most often first. */
+        val lifts: List<LiftChange> = emptyList(),
     )
+
+    /** [points]: day to best set. [pct]: first to last. */
+    data class LiftChange(val name: String, val points: List<Pair<Long, Double>>, val pct: Int)
 
     fun highlights(i: Input): Highlights {
         val days = ChronoUnit.DAYS.between(i.start, i.end) + 1
@@ -261,9 +266,11 @@ object BlockReport {
         val sessions = i.sessions.filter { it.day in i.start..i.end }.sortedBy { it.day }
         // Best working-set score per session, per exercise, in date order.
         val bests = linkedMapOf<String, MutableList<Double>>()
+        val daysOf = hashMapOf<String, MutableList<Long>>()
         for (s in sessions) for (e in s.exercises) {
             val b = e.sets.filter { !it.warmup }.maxOfOrNull { it.score }?.takeIf { it > 0 } ?: continue
             bests.getOrPut(e.name) { mutableListOf() } += b
+            daysOf.getOrPut(e.name) { mutableListOf() } += s.day.toEpochDay()
         }
         val change = bests.filterValues { it.size >= 2 }.mapValues { (_, v) -> ((v.last() - v.first()) / v.first() * 100).roundToInt() }
         val gain = change.filterValues { it > 0 }.maxByOrNull { it.value }?.toPair()
@@ -277,6 +284,7 @@ object BlockReport {
             bestGain = gain,
             stalled = stalled,
             sleepHours = sleep.takeIf { it.isNotEmpty() }?.average(),
+            lifts = change.map { (n, pct) -> LiftChange(n, daysOf.getValue(n).zip(bests.getValue(n)), pct) }.sortedByDescending { it.points.size },
         )
     }
 

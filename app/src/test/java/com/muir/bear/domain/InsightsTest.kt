@@ -90,4 +90,21 @@ class InsightsTest {
         val sparse = listOf(30L to 140.0, 44L to 140.0)
         assertFalse(Insights.strengthTrend(sparse, 50)!!.plateau)
     }
+
+    @Test fun usualWeekIgnoresAHolidayAndNeedsThreeWeeks() {
+        val monday = 20_000L
+        fun week(back: Int, load: Double) = (monday - 7 * back) to load
+        assertEquals(null, Insights.usualWeek(listOf(week(1, 700.0), week(2, 800.0)), monday))
+        assertEquals(750.0, Insights.usualWeek(listOf(week(1, 700.0), week(2, 0.0), week(3, 800.0), week(4, 2_000.0), week(0, 90.0)), monday)!!, 0.01)
+    }
+
+    /** Someone who trains three times a week: the drawn line never opens with a spike, however hard day one was. */
+    @Test fun theDrawnLineHasNoFalseStart() {
+        val loads = (0L until 90L).filter { it % 7 in listOf(0L, 2L, 4L) }.map { it to if (it == 0L) 900.0 else 350.0 }
+        val all = Insights.fitnessFatigue(loads, 89)
+        val drawn = Insights.settled(all)
+        assertTrue(all.first().fitness > 2 * all.last().fitness)
+        assertTrue(drawn.all { it.fitness < 1.4 * all.last().fitness })
+        assertTrue(Insights.settled(all.take(Insights.BASELINE_DAYS)).isEmpty())
+    }
 }

@@ -48,6 +48,14 @@ object HrvTrend {
     /** Average in ms over the usable mornings among [readings], or null when there are none. */
     fun average(readings: List<Reading>): Double? = daily(readings).values.takeIf { it.isNotEmpty() }?.let { exp(it.average()) }
 
+    /** The 7-day average in ms for each day that has enough mornings behind it: the line on the chart. */
+    fun weekly(readings: List<Reading>): List<Pair<Long, Double>> {
+        val days = daily(readings).toSortedMap()
+        return days.keys.mapNotNull { d ->
+            days.filterKeys { it in (d - 6)..d }.values.takeIf { it.size >= WEEK_MIN }?.let { d to exp(it.average()) }
+        }
+    }
+
     /** Null until there are [WEEK_MIN] mornings in the last 7 days and [BASELINE_MIN] in the last 60. */
     fun status(readings: List<Reading>, today: Long): Status? {
         val days = daily(readings)
