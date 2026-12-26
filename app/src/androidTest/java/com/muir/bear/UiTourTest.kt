@@ -126,6 +126,9 @@ class UiTourTest {
         compose.waitForIdle()
     }
 
+    /** For something that loads and may be further down than the phone shows: a list only builds what's near the screen. */
+    private fun waitToScroll(text: String) = compose.waitUntil(15_000) { runCatching { scrollTo(text) }.isSuccess }
+
     /** Bottom navigation items have the Tab role. */
     private fun isTabLike() = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
@@ -463,7 +466,7 @@ class UiTourTest {
         }
         // ---- Fuel: the chip on Today opens the Fuel page (the shake rule ticked itself after the workouts) ----
         tab("Today")
-        waitFor("Fuel")
+        waitToScroll("Fuel")
         shot("home-fuel-chip")
         tap("Fuel")
         waitFor("Protein at every meal")
