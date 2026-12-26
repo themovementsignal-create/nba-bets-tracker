@@ -39,6 +39,7 @@ import com.muir.bear.data.Template
 import com.muir.bear.data.TemplateKind
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
+import com.muir.bear.domain.HrvTrend
 import com.muir.bear.domain.Dashboard
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Column
@@ -168,8 +169,7 @@ fun HomeScreen(nav: Nav) {
                 energy = todaysCheckIn?.energy,
                 soreness = todaysCheckIn?.soreness,
                 formRatio = Insights.formRatio(loadDays),
-                hrvToday = hrv.firstOrNull()?.takeIf { it.at.toLocalDate() == todayDate }?.rmssdMs,
-                hrvBaseline = hrv.drop(1).filter { it.at >= System.currentTimeMillis() - 30 * 86_400_000L }.map { it.rmssdMs },
+                hrv = HrvTrend.status(hrv.map { it.forTrend() }, today()),
                 niggles = niggles.filter { it.at >= System.currentTimeMillis() - 7 * 86_400_000L }
                     .sortedByDescending { it.at }.distinctBy { it.region + it.side }
                     .map { (if (it.side == "Centre") "" else it.side + " ").lowercase().replaceFirstChar { c -> c.uppercase() } + it.region.lowercase() to it.severity },
@@ -218,13 +218,13 @@ fun HomeScreen(nav: Nav) {
         }
         Dashboard.Item.HRV -> {
             val latest = hrv.firstOrNull()
-            val baseline = hrv.drop(1).filter { it.at >= System.currentTimeMillis() - 30 * 86_400_000L }.map { it.rmssdMs }
+            val week = HrvTrend.status(hrv.map { it.forTrend() }, today())?.week
             val measuredToday = latest?.at?.toLocalDate() == todayDate
             if (latest == null) Tile("HRV", Screen.Hrv, text = "–", unit = "ms", footLeft = "Measure ›")
             else Tile(
                 "HRV", Screen.Hrv, value = latest.rmssdMs, from = hrv.getOrNull(1)?.rmssdMs, unit = "ms · ${latest.heartRate.roundToInt()} bpm",
                 footLeft = if (measuredToday) "This morning" else "Measure ›",
-                footRight = if (baseline.size >= 3) (latest.rmssdMs - baseline.average()).roundToInt().let { if (it >= 0) "+$it" else "$it" } else null,
+                footRight = week?.let { "week ${it.roundToInt()}" },
                 done = measuredToday, bars = hrv.take(14).reversed().map { it.rmssdMs.toFloat() },
             )
         }

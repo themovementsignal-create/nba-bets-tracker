@@ -130,9 +130,14 @@ object Ppg {
     private fun summarize(iv: List<Interval>, valid: BooleanArray, range: IntRange): Result? {
         val good = range.filter { valid[it] }.map { iv[it].rr }
         if (good.size < 8) return null
-        val diffs = range.drop(1).filter { valid[it] && valid[it - 1] && iv[it].segment == iv[it - 1].segment }
+        // A mistimed beat makes the interval on either side of it wrong, so neither side of a rejected one is used...
+        fun clean(i: Int) = valid[i] && (i == 0 || valid[i - 1]) && (i == valid.lastIndex || valid[i + 1])
+        val all = range.drop(1).filter { clean(it) && clean(it - 1) && iv[it].segment == iv[it - 1].segment }
             .map { iv[it].rr - iv[it - 1].rr }
-        if (diffs.size < 5) return null
+        if (all.size < 5) return null
+        // ...and one jump far beyond the rest (over 4.5 robust standard deviations) is a slip, not your heart.
+        val typical = all.map { abs(it) }.sorted()[all.size / 2] * 1.4826
+        val diffs = all.filter { abs(it) <= max(60.0, 4.5 * typical) }
         val rmssd = sqrt(diffs.sumOf { it * it } / diffs.size)
         val medianRr = good.sorted()[good.size / 2]
         val total = range.count()

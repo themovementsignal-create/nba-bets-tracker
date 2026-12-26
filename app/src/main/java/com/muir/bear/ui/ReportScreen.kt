@@ -51,6 +51,7 @@ import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.ProgramReview
 import com.muir.bear.io.DataIO
+import com.muir.bear.domain.HrvTrend
 import com.muir.bear.domain.Strength
 import com.muir.bear.domain.TrainingLoad
 import com.muir.bear.data.ExerciseType
@@ -280,7 +281,7 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
             sessions = sessions,
             other = other,
             sleepHours = sleep,
-            hrv = dao.allHrv().map { it.at.toLocalDate() to it.rmssdMs },
+            hrv = HrvTrend.daily(dao.allHrv().map { it.forTrend() }).map { (day, ln) -> LocalDate.ofEpochDay(day) to kotlin.math.exp(ln) }.sortedBy { it.first },
             bodyweight = dao.allBodyweights().map { LocalDate.ofEpochDay(it.day) to it.kg },
             bodyweightTarget = dao.get(Prefs.BODYWEIGHT_TARGET),
             checkIns = dao.allCheckIns().map { BlockReport.CheckIn(LocalDate.ofEpochDay(it.day), it.sleep, it.soreness, it.energy) },
