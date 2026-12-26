@@ -1,5 +1,6 @@
 package com.muir.bear.timer
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -17,6 +18,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -33,9 +35,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Rest timer shared by the workout screen and a small foreground service. The service keeps the
- * countdown alive with the screen off and alerts when rest is over (vibration + beep in the app,
- * a notification when the app is in the background).
+ * Rest timer shared by the workout screen and a small foreground service, which alerts when rest is
+ * over (vibration + horn, plus a notification when the app is in the background). With the screen
+ * off the phone's processor goes to sleep and a countdown pauses with it, so the service keeps the
+ * processor awake for exactly as long as the countdown runs, with an Android alarm as a backup.
  */
 object RestTimer {
     /**
@@ -150,6 +153,12 @@ object RestTimer {
 class RestTimerService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val finish = Runnable { onFinished() }
+    private val stop = Runnable { stopNow() }
+    /** Every hold has a time limit, so a forgotten one can't drain the battery. */
+    private val awake: PowerManager.WakeLock by lazy {
+        applicationContext.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bear:rest").apply { setReferenceCounted(false) }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -167,23 +176,43 @@ class RestTimerService : Service() {
                 }
                 schedule(s)
             }
+            // The backup alarm. Normally the countdown got there first and there's nothing left to do.
+            ACTION_CHECK -> RestTimer.state.value.let { s ->
+                if (s != null) { if (s.endAt <= System.currentTimeMillis()) onFinished() } else if (!awake.isHeld) stopNow()
+            }
             else -> stopNow()
         }
         return START_NOT_STICKY
     }
 
     private fun schedule(s: RestTimer.State) {
+        val left = (s.endAt - System.currentTimeMillis()).coerceAtLeast(0)
+        awake.acquire(left + 10_000)
+        handler.removeCallbacks(stop)
         handler.removeCallbacks(finish)
-        handler.postDelayed(finish, (s.endAt - System.currentTimeMillis()).coerceAtLeast(0))
+        handler.postDelayed(finish, left)
+        runCatching {
+            getSystemService(AlarmManager::class.java)?.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, s.endAt + 1_000, checkIntent())
+        }.onFailure { ErrorLog.log("TIMER", "No backup alarm for the rest timer", it) }
     }
 
+    private fun checkIntent(): PendingIntent = PendingIntent.getService(
+        this, 1, Intent(this, RestTimerService::class.java).setAction(ACTION_CHECK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     private fun stopNow() {
+        if (awake.isHeld) awake.release()
+        getSystemService(AlarmManager::class.java)?.cancel(checkIntent())
+        handler.removeCallbacks(stop)
         handler.removeCallbacks(finish)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     private fun onFinished() {
+        if (RestTimer.state.value == null) { stopNow(); return } // stopped at the last moment
+        getSystemService(AlarmManager::class.java)?.cancel(checkIntent())
         val next = RestTimer.finished()
         val sound = RestTimer.sound
         vibrate(sound)
@@ -215,7 +244,9 @@ class RestTimerService : Service() {
                 .build()
             runCatching { nm.notify(NOTIF_DONE, n) }
         }
-        stopNow()
+        // Stay until the horn has played: Android 17 silences an app whose service has ended.
+        runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_RUNNING, runningNotification(null)) }
+        handler.postDelayed(stop, LINGER_MS)
     }
 
     private fun beep() {
@@ -244,11 +275,11 @@ class RestTimerService : Service() {
         NotificationCompat.Builder(this, TrainingApp.CHANNEL_TIMER)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setColor(BRONZE)
-            .setContentTitle(if (s?.work == true) "Work" else "Resting")
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
+            .setContentTitle(if (s == null) "Rest over" else if (s.work) "Work" else "Resting")
+            .setUsesChronometer(s != null)
+            .setChronometerCountDown(s != null)
             .setWhen(s?.endAt ?: System.currentTimeMillis())
-            .setShowWhen(true)
+            .setShowWhen(s != null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openApp())
@@ -262,6 +293,7 @@ class RestTimerService : Service() {
     )
 
     override fun onDestroy() {
+        handler.removeCallbacks(stop)
         handler.removeCallbacks(finish)
         super.onDestroy()
     }
@@ -269,6 +301,8 @@ class RestTimerService : Service() {
     companion object {
         const val ACTION_START = "start"
         const val ACTION_STOP = "stop"
+        const val ACTION_CHECK = "check"
+        private const val LINGER_MS = 3_000L
         private const val NOTIF_RUNNING = 1
         private const val NOTIF_DONE = 2
         private const val BRONZE = 0xFFA8875A.toInt()
