@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import com.muir.bear.timer.RestTimer
+import com.muir.bear.timer.RestTimerService
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,7 +53,7 @@ class RestTimerTest {
         val endAt = RestTimer.state.value!!.endAt
         shell("input keyevent KEYCODE_SLEEP")
         waitUntil(5_000, "Bear to hold the phone awake") { heldAwake() }
-        assertTrue("no backup alarm", "com.muir.bear/.timer.RestTimerService" in shell("dumpsys alarm"))
+        assertTrue("no backup alarm", pendingBackup())
 
         waitUntil(15_000, "rest to finish") { RestTimer.lastFinished.value?.setId == 4242L }
         val late = RestTimer.lastFinished.value!!.at - endAt
@@ -65,12 +66,13 @@ class RestTimerTest {
     fun stoppingLetsThePhoneSleep() {
         RestTimer.start(context, 60)
         waitUntil(5_000, "Bear to hold the phone awake") { heldAwake() }
+        assertTrue("no backup alarm", pendingBackup())
         RestTimer.stop(context)
         waitUntil(5_000, "Bear to let the phone sleep") { !heldAwake() }
         assertFalse("the backup alarm is still set", pendingBackup())
     }
 
-    /** The alarm list only (the dump also keeps a history of past ones). */
+    /** Pending alarms are listed as "tag=…"; the dump's history of past ones isn't. */
     private fun pendingBackup(): Boolean = shell("dumpsys alarm").lines()
-        .any { "com.muir.bear/.timer.RestTimerService" in it && "operation=" in it }
+        .any { it.trim() == "tag=*walarm*:${RestTimerService.ACTION_CHECK}" }
 }

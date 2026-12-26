@@ -301,7 +301,7 @@ class RestTimerService : Service() {
     companion object {
         const val ACTION_START = "start"
         const val ACTION_STOP = "stop"
-        const val ACTION_CHECK = "check"
+        const val ACTION_CHECK = "rest_check"
         private const val LINGER_MS = 3_000L
         private const val NOTIF_RUNNING = 1
         private const val NOTIF_DONE = 2
