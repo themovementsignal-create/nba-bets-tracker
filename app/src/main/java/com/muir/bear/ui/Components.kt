@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -358,22 +359,45 @@ fun Segments(options: List<String>, selected: Int, modifier: Modifier = Modifier
     }
 }
 
-/** A lift on one line: how it's going in words, its line over [from]..[to] (days), and its number. */
+/**
+ * A lift on one line: how it's going in words, its line over [from]..[to] (days), and its number.
+ * [stands]: the words matter, so they aren't greyed. [onAdd]: a pill in place of the line.
+ */
 @Composable
-fun LiftRow(name: String, note: String, value: String, points: List<Pair<Long, Double>>, from: Long, to: Long, up: Boolean = false, onClick: (() -> Unit)? = null) {
+fun LiftRow(
+    name: String, note: String?, value: String, points: List<Pair<Long, Double>>, from: Long, to: Long, up: Boolean = false,
+    stands: Boolean = false, onAdd: (() -> Unit)? = null, onClick: (() -> Unit)? = null,
+) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 48.dp).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 48.dp).padding(vertical = if (onAdd == null) 6.dp else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            FinePrint(note)
+            if (note != null) FinePrint(note, color = if (stands) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spark(points, from, to, Modifier.size(width = 84.dp, height = 28.dp))
+        if (onAdd != null) AddPill("Add", onClick = onAdd) else Spark(points, from, to, Modifier.size(width = 84.dp, height = 28.dp))
         Row(Modifier.width(72.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (up) { SmallArrow(label = "Up"); HGap(5) }
             BigNumber(value, MaterialTheme.typography.titleLarge, maxLines = 1)
         }
+    }
+}
+
+/** A way onwards at the foot of a card, in line with its text. */
+@Composable
+fun CardLink(text: String, onClick: () -> Unit) =
+    TextButton(onClick = onClick, contentPadding = PaddingValues(end = 18.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text(text, style = MaterialTheme.typography.bodySmall) }
+
+/** A small outlined pill with room to tap around it. */
+@Composable
+fun AddPill(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(modifier.heightIn(min = 48.dp).clip(shape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(
+            text, Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), shape).padding(horizontal = 14.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+        )
     }
 }
 

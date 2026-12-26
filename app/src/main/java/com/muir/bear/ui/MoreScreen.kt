@@ -18,7 +18,7 @@ import com.muir.bear.data.Settings
 fun MoreScreen(nav: Nav) {
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("More", style = MaterialTheme.typography.headlineMedium) }
-        item { MenuGroup("Training", listOf("Insights" to Screen.Insights, "Weekly summary" to Screen.Weekly, "Training report" to Screen.Report, "Exercise library" to Screen.Exercises, "Plate calculator & bars" to Screen.PlateCalc, "Gyms & travel mode" to Screen.Venues, "Jump height test" to Screen.JumpTest), nav) }
+        item { MenuGroup("Training", listOf("This block" to Screen.Block, "Insights" to Screen.Insights, "Weekly summary" to Screen.Weekly, "Training report" to Screen.Report, "Exercise library" to Screen.Exercises, "Plate calculator & bars" to Screen.PlateCalc, "Gyms & travel mode" to Screen.Venues, "Jump height test" to Screen.JumpTest), nav) }
         item {
             MenuGroup(
                 "Logs",

@@ -58,8 +58,13 @@ object Settings {
     /** Today layout: order and on/off of cards (see domain/Dashboard). */
     const val DASH_LAYOUT = "dash_layout"
     const val DASH_TICKS = "dash_ticks"
-    /** Exercise ids for the Key lifts chart; empty = your two most-trained. */
-    const val DASH_LIFTS = "dash_lifts"
+    /** The block's main lifts: up to eight exercise ids (domain/MainLifts). The key is from when Today showed three "key lifts". */
+    const val MAIN_LIFTS = "dash_lifts"
+    /** Muscles being pushed this block, and the hard sets a week to reach (domain/WeekPlan). */
+    const val PUSH_MUSCLES = "push_muscles"
+    const val PUSH_SETS = "push_sets"
+    /** Sets waiting to go into the next workout you start: "exercise id:sets,…". */
+    const val NEXT_EXTRAS = "next_extras"
     /** "1" (default): turning the alarm off opens the morning check-ins. */
     const val MORNING_AFTER_ALARM = "morning_after_alarm"
     /** Daily supplement reminder times (see domain/SuppReminders). */

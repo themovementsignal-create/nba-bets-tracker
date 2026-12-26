@@ -21,12 +21,12 @@ fun bodyKg(newestFirst: List<Double>): Double = Readiness.median(newestFirst.fil
 /**
  * A bodyweight set as reps at bodyweight, so loaded, plain and assisted sets sit on one scale:
  * 12 plain reps score 12; +10 kg × 5 scores about 9 at 80 kg, 12 at 50 kg; with help you score between 0 and 1, the
- * share of the way to a first rep on your own.
+ * share of the way to a first rep on your own. With an [rpe], the reps you had left count too.
  */
-fun bodyweightReps(addedKg: Double, reps: Int, bodyKg: Double): Double {
+fun bodyweightReps(addedKg: Double, reps: Int, bodyKg: Double, rpe: Double? = null): Double {
     if (reps <= 0) return 0.0
-    if (addedKg == 0.0) return reps.toDouble()
-    val ratio = Strength.e1rm(bodyKg + addedKg, reps) / bodyKg
+    if (addedKg == 0.0) return Strength.possibleReps(reps, rpe)
+    val ratio = Strength.e1rm(bodyKg + addedKg, reps, rpe) / bodyKg
     val twoReps = 1 + 2 / 30.0
     return when {
         ratio <= 1 -> ratio

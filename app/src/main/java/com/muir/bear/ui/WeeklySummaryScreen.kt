@@ -5,12 +5,8 @@ import com.muir.bear.data.isWarmup
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.muir.bear.Graph
 import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
@@ -64,6 +59,8 @@ fun WeeklySummaryScreen(nav: Nav) {
     val hrv by dao.hrvReadings().collectAsState(initial = emptyList())
     val ticks = Dashboard.parseTicks(dao.settingFlow(Settings.DASH_TICKS).collectAsState(initial = null).value)
     val proteinMin = Prefs.PROTEIN_MIN.state()
+    val pushed = Prefs.PUSH_MUSCLES.state()
+    val pushTarget = Prefs.PUSH_SETS.state()
     val sleepNeed = Prefs.SLEEP_NEED.state()
     var weeksBack by remember { mutableIntStateOf(0) }
     var sets by remember { mutableStateOf<List<WorkoutSet>>(emptyList()) }
@@ -124,6 +121,8 @@ fun WeeklySummaryScreen(nav: Nav) {
         val missed = before.keys.filter { (week[it] ?: 0.0) == 0.0 }.map { Muscles.label(it) }
         if (top.isNotEmpty() || missed.isNotEmpty()) add(Section("Hard sets", buildList {
             if (top.isNotEmpty()) add("Most: ${top.joinToString(", ")}.")
+            // The muscles being pushed now; the choice isn't kept week by week.
+            if (pushed.isNotEmpty() && weeksBack == 0) add("Pushed: ${pushed.joinToString(", ") { "${Muscles.label(it)} ${Calc.fmt(week[it] ?: 0.0)} of $pushTarget" }}.")
             if (missed.isNotEmpty() && weeksBack > 0 || missed.isNotEmpty() && LocalDate.now().dayOfWeek.value >= 5) add("Not trained this week: ${missed.joinToString(", ")}.")
         }))
 

@@ -24,9 +24,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,10 +49,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -183,7 +176,7 @@ fun HomeScreen(nav: Nav) {
     val layout = Dashboard.parse(dao.settingFlow(Settings.DASH_LAYOUT).collectAsState(initial = null).value)
     val ticks = Dashboard.parseTicks(dao.settingFlow(Settings.DASH_TICKS).collectAsState(initial = null).value)
     val fuelToday = rememberFuelToday()
-    val liftsSetting = dao.settingFlow(Settings.DASH_LIFTS).collectAsState(initial = null).value
+    val block = rememberBlock()
     val templates by dao.templates().collectAsState(initial = emptyList())
 
     // Last 7 days, oldest first, for the small trend bars in tiles.
@@ -274,10 +267,9 @@ fun HomeScreen(nav: Nav) {
                 BigButton("Make a training report", onClick = { nav.go(Screen.Report) }, secondary = true)
                 Row {
                     TextButton(onClick = {
-                        scope.launch {
-                            dao.putSetting(Setting(Settings.PROGRAM_START, today().toString()))
-                            dao.putSetting(Setting(Settings.PROGRAM_REVIEW_SNOOZE, ""))
-                        }
+                        scope.launch { Actions.startNewBlock() }
+                        // The new block's lifts and muscles.
+                        nav.go(Screen.Block)
                     }) { Text("Reviewed · start new block") }
                     TextButton(onClick = {
                         scope.launch { dao.putSetting(Setting(Settings.PROGRAM_REVIEW_SNOOZE, (today() + 7).toString())) }
@@ -308,7 +300,8 @@ fun HomeScreen(nav: Nav) {
                     val history = ReadinessHistory(nights, sleepNeed, checkIns, loadDays, hrvTrend, today())
                     ReadinessCard(Readiness.assess(readiness), Readiness.board(readiness), history, todaysCheckIn != null, hrv.firstOrNull()?.at?.toLocalDate() == todayDate, nav)
                 }
-                Dashboard.Item.NEXT -> item { NextSessionCard(templates, finished, active != null, nav) }
+                Dashboard.Item.NEXT -> item { NextSessionCard(templates, finished, active != null, block, nav) }
+                Dashboard.Item.LEFT -> item { LeftThisWeek(block, nav) }
                 Dashboard.Item.TICKS -> if (ticks.isNotEmpty()) item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Dashboard.Tick.entries.filter { it in ticks }.forEach { tk ->
@@ -325,7 +318,7 @@ fun HomeScreen(nav: Nav) {
                         }
                     }
                 }
-                Dashboard.Item.LIFTS -> item { KeyLiftsCard(liftsSetting, workouts.size, nav) }
+                Dashboard.Item.LIFTS -> item { MainLiftsCard(block, nav) }
                 Dashboard.Item.MONTH -> item {
                     SectionCard("Sessions this month") {
                         Row(verticalAlignment = Alignment.Bottom) {
@@ -422,7 +415,7 @@ fun HomeScreen(nav: Nav) {
 
 /** The session due next in your rotation, one tap to start. */
 @Composable
-private fun NextSessionCard(templates: List<Template>, finished: List<Workout>, workoutActive: Boolean, nav: Nav) {
+private fun NextSessionCard(templates: List<Template>, finished: List<Workout>, workoutActive: Boolean, block: Block?, nav: Nav) {
     val scope = rememberCoroutineScope()
     val strength = templates.filter { it.kind == TemplateKind.STRENGTH }
     val done = finished.filter { it.templateId != null && it.endedAt != null }
@@ -455,6 +448,9 @@ private fun NextSessionCard(templates: List<Template>, finished: List<Workout>, 
         if (workoutActive) {
             Gap(8)
             Muted("A workout is in progress: finish it first, or resume it above.")
+        } else if (block != null && block.extras.isNotEmpty()) {
+            Gap(6)
+            ExtrasRow(block)
         }
     }
 }
@@ -498,29 +494,6 @@ private fun MiniBars(values: List<Float>) {
                 cornerRadius = CornerRadius(2.dp.toPx()),
             )
         }
-    }
-}
-
-/** Estimated 1RM over 12 weeks for up to three lifts you pick in Edit Today (or, by default, the two you've trained most). */
-@Composable
-private fun KeyLiftsCard(liftsSetting: String?, workoutCount: Int, nav: Nav) {
-    val dao = Graph.dao
-    val today = today()
-    var lifts by remember { mutableStateOf<List<Pair<Exercise, LiftTrend.Summary>>?>(null) }
-    LaunchedEffect(workoutCount, liftsSetting) {
-        // Only the last 12 weeks are charted, so only those are loaded.
-        val from = LocalDate.ofEpochDay(today - LiftTrend.WEEKS * 7).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val exercises = dao.allExercises().associateBy { it.id }
-        val days = dao.finishedWorkoutsBetween(from, Long.MAX_VALUE).associate { it.id to it.startedAt.toLocalDate().toEpochDay() }
-        val all = liftSummaries(dao.completedSetsBetween(from, Long.MAX_VALUE), exercises, days, today)
-        val picked = liftsSetting?.split(',')?.mapNotNull { it.trim().toLongOrNull() }?.filter { it in exercises }.orEmpty()
-        lifts = if (picked.isEmpty()) all.take(2) else picked.take(3).mapNotNull { id -> all.firstOrNull { it.first.id == id } }
-    }
-    SectionCard("Key lifts") {
-        val shown = lifts ?: return@SectionCard
-        if (shown.isEmpty()) Muted("Your main lifts' estimated 1RM over 12 weeks will show here once you've trained them.")
-        shown.forEach { (e, s) -> LiftRow(e.name, s.note, "${s.kg.roundToInt()} kg", s.points, today - LiftTrend.WEEKS * 7, today, s.up) { nav.go(Screen.ExerciseDetail(e.id)) } }
-        if (shown.isNotEmpty()) FinePrint("Estimated 1RM, 12 weeks. Pick your lifts in Edit Today.")
     }
 }
 

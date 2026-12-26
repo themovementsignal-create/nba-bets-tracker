@@ -5,6 +5,7 @@ import com.muir.bear.data.SetWithTime
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.LiftTrend.Verdict
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,5 +72,29 @@ class LiftTrendTest {
         assertEquals("Not done in the last 4 weeks", row(40 to 60.0)!!.note)
         assertTrue(row(3 to 66.0, 35 to 60.0)!!.up && !row(3 to 60.0, 35 to 60.0)!!.up)
         assertEquals(null, row(100 to 60.0))
+    }
+
+    @Test fun aMoveNeedsFourSessionsAndMoreThanTheUsualWobble() {
+        val rising = listOf(1L to 100.0, 8L to 102.0, 15L to 104.0, 22L to 106.0)
+        assertEquals(6.0, LiftTrend.move(rising)!!.pct, 0.1)
+        assertEquals(LiftTrend.Verdict.UP, LiftTrend.move(rising)!!.verdict)
+        assertEquals(LiftTrend.Verdict.DOWN, LiftTrend.move(rising.map { (d, v) -> d to 210 - v })!!.verdict)
+        assertEquals(LiftTrend.Verdict.NEW, LiftTrend.move(rising.take(3))!!.verdict)
+        // The last session is the best by far, but it's jumped about like that all along.
+        assertEquals(LiftTrend.Verdict.STEADY, LiftTrend.move(listOf(1L to 100.0, 8L to 106.0, 15L to 99.0, 22L to 105.0, 29L to 101.0, 36L to 107.0))!!.verdict)
+        assertNull(LiftTrend.move(rising.take(1)))
+        // Twice on one day counts as one.
+        assertNull(LiftTrend.move(listOf(1L to 100.0, 1L to 110.0)))
+    }
+
+    @Test fun aBodyweightLiftMovesOnlyWhenTheRepsLeftAgree() {
+        fun sets(vararg s: Pair<Int, Double?>) = s.mapIndexed { i, (reps, rpe) -> SetWithTime(WorkoutSet(workoutId = i + 1L, exerciseId = 1, exerciseOrder = 0, setIndex = 0, reps = reps, rpe = rpe, completed = true), 7L * i, "") }
+        fun move(vararg s: Pair<Int, Double?>) = LiftTrend.block(ExerciseType.BODYWEIGHT, sets(*s), -1, 80.0) { it }.move!!
+        // Fours with one left, then easy twos with three left: the same strength.
+        assertEquals(LiftTrend.Verdict.STEADY, move(4 to 9.0, 4 to 9.0, 4 to 9.0, 2 to 7.0, 2 to 7.0, 2 to 7.0).verdict)
+        assertEquals(0.0, move(4 to 9.0, 4 to 9.0, 4 to 9.0, 2 to 7.0, 2 to 7.0, 2 to 7.0).pct, 0.01)
+        assertEquals(LiftTrend.Verdict.UP, move(6 to 8.0, 6 to 8.0, 7 to 8.0, 8 to 8.0, 8 to 8.0, 9 to 8.0).verdict)
+        // Never rated: the reps are all there is to go by.
+        assertEquals(LiftTrend.Verdict.DOWN, move(8 to null, 8 to null, 7 to null, 6 to null, 6 to null, 5 to null).verdict)
     }
 }

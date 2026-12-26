@@ -20,8 +20,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import com.muir.bear.ErrorLog
 import com.muir.bear.Graph
 import com.muir.bear.data.SessionType
-import com.muir.bear.data.Settings
 import com.muir.bear.data.TemplateKind
 import com.muir.bear.domain.BlockReport
 import com.muir.bear.domain.SleepNights
@@ -53,10 +52,13 @@ import com.muir.bear.domain.Calc
 import com.muir.bear.domain.ProgramReview
 import com.muir.bear.io.DataIO
 import com.muir.bear.domain.HrvTrend
+import com.muir.bear.domain.LiftTrend
+import com.muir.bear.domain.Muscles
 import com.muir.bear.domain.Strength
 import com.muir.bear.domain.TrainingLoad
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.Exercise
+import com.muir.bear.data.SetWithTime
 import com.muir.bear.data.WorkoutSet
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
@@ -160,13 +162,38 @@ fun ReportScreen(nav: Nav) {
                 )
             }
         }
-        if (h != null && h.lifts.isNotEmpty()) item {
-            SectionCard("Lifts") {
-                h.lifts.take(8).forEach { l ->
-                    LiftRow(l.name, "${l.points.size} sessions", "%+d%%".format(l.pct), l.points, start.toEpochDay(), end.toEpochDay(), up = l.pct > 0)
+        if (h != null && h.main.isNotEmpty()) item {
+            SectionCard("Main lifts") {
+                val up = h.main.count { it.verdict == LiftTrend.Verdict.UP }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    BigNumber("$up", MaterialTheme.typography.displaySmall)
+                    FinePrint(" of ${h.main.size} moved up", Modifier.padding(bottom = 6.dp))
                 }
                 Gap(4)
-                FinePrint("Best set, first session to last, for the exercises you did most.")
+                h.main.forEach { l -> ReportLift(l, start, end) }
+                Gap(4)
+                FinePrint("An arrow means more than its usual ups and downs.")
+            }
+        }
+        if (h != null && h.pushed.isNotEmpty()) item {
+            SectionCard("Muscles pushed") {
+                h.pushed.forEach { p ->
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+                        Text(Muscles.label(p.muscle), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        BigNumber("%.1f".format(p.perWeek), MaterialTheme.typography.titleLarge)
+                        FinePrint(" of ${p.target}", Modifier.padding(bottom = 2.dp))
+                    }
+                    GoalBar((p.perWeek / p.target).toFloat())
+                }
+                Gap(4)
+                FinePrint("Hard sets a week, on average.")
+            }
+        }
+        if (h != null && h.lifts.isNotEmpty()) item {
+            SectionCard(if (h.main.isEmpty()) "Lifts" else "Other lifts") {
+                h.lifts.take(if (h.main.isEmpty()) 8 else 5).forEach { l -> ReportLift(l, start, end) }
+                Gap(4)
+                FinePrint("Change over this time, for the exercises you did most.")
             }
         }
         item {
@@ -216,6 +243,15 @@ fun ReportScreen(nav: Nav) {
             }
         }
     }
+}
+
+@Composable
+private fun ReportLift(l: BlockReport.LiftChange, start: LocalDate, end: LocalDate) {
+    val n = l.points.size
+    LiftRow(
+        l.name, if (n == 0) "Not done" else (if (n == 1) "1 session" else "$n sessions") + if (l.verdict == LiftTrend.Verdict.NEW) "" else ", " + BlockReport.moved(l.verdict),
+        l.pct?.let(BlockReport::signed) ?: "–", l.points, start.toEpochDay(), end.toEpochDay(), up = l.verdict == LiftTrend.Verdict.UP,
+    )
 }
 
 /** A big number with a small label under it. */
@@ -319,6 +355,15 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
             proteinPerDay = proteins,
             proteinTarget = dao.get(Prefs.PROTEIN_MIN),
             sessionsPerMonthTarget = dao.get(Prefs.MONTHLY_SESSION_TARGET),
+            mainLifts = dao.get(Prefs.MAIN_LIFTS).mapNotNull { exercises[it]?.name },
+            push = dao.get(Prefs.PUSH_MUSCLES),
+            pushTarget = dao.get(Prefs.PUSH_SETS),
+            blocks = workouts.associateBy { it.id }.let { byId ->
+                setsByWorkout.values.flatten().filter { it.workoutId in byId }.groupBy { it.exerciseId }.mapNotNull { (id, sets) ->
+                    val e = exercises[id] ?: return@mapNotNull null
+                    e.name to LiftTrend.block(e.type, sets.map { SetWithTime(it, byId.getValue(it.workoutId).startedAt, "") }, start.toEpochDay() - 1, bodyKg) { it.toLocalDate().toEpochDay() }
+                }.toMap()
+            },
             askForNextBlock = askForNextBlock,
     )
 }

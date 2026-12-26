@@ -513,6 +513,23 @@ class UiTourTest {
             scrollTo("Hide report text")
             shot("report-preview")
         }
+        // The block's main lifts and the muscles to push.
+        openFromMore("This block", "block") {
+            compose.waitUntil(15_000) { compose.onAllNodesWithText("Use these", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            shot("block-suggested")
+            compose.onNode(hasText("Use these", substring = true)).performClick()
+            waitFor("Change")
+            for (m in listOf("lats", "hamstrings")) {
+                compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("push-$m"))
+                compose.onNodeWithTag("push-$m").performClick()
+                compose.waitForIdle()
+            }
+            scrollTo("Done")
+            tap("Done")
+            shot("block-left-this-week")
+            compose.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+            shot("block-main-lifts")
+        }
         openFromMore("Niggles", "niggles")
         openFromMore("Gear", "gear")
         openFromMore("Plate calculator & bars", "plates")
@@ -531,7 +548,23 @@ class UiTourTest {
         // Tap one part of the ring for the reason behind its colour.
         tap("Soreness")
         shot("home-readiness-card")
+        // Through its link: the card is a window of its own, which this back() can't reach.
+        tap("Check-in ›")
+        waitFor("Morning check-in")
         back()
+        // Sets put aside here are waiting in the next session.
+        scrollTo("Left this week")
+        shot("home-left-this-week")
+        // Late in the week there's something to add; early, the coming sessions can cover it all.
+        if (compose.onAllNodes(hasTestTag("add")).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onAllNodes(hasTestTag("add")).onFirst().performClick()
+            compose.waitForIdle()
+            scrollTo("Next session")
+            waitFor("Added by you")
+            shot("home-added")
+        }
+        scrollTo("Main lifts")
+        shot("home-main-lifts")
         scrollTo("Sessions this month")
         scrollTo("Load this week")
         shot("home-filled-load")

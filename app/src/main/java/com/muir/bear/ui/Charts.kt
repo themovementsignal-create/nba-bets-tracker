@@ -382,9 +382,9 @@ fun Ring(arcs: List<RingArc>, size: Dp, stroke: Dp, modifier: Modifier = Modifie
     }
 }
 
-/** A slim bar filling towards a goal. [pace]: a small tick where you'd be by now. */
+/** A slim bar filling towards a goal. [pace]: a small tick where you'd be by now. [planned]: what's still coming, drawn faintly after it. */
 @Composable
-fun GoalBar(fraction: Float, modifier: Modifier = Modifier, pace: Float? = null) {
+fun GoalBar(fraction: Float, modifier: Modifier = Modifier, pace: Float? = null, planned: Float = 0f) {
     val track = MaterialTheme.colorScheme.surfaceVariant
     val ink = MaterialTheme.colorScheme.onSurface
     val (grow, seen) = rememberReveal(null)
@@ -394,6 +394,8 @@ fun GoalBar(fraction: Float, modifier: Modifier = Modifier, pace: Float? = null)
         val r = CornerRadius(h / 2)
         drawRoundRect(track, Offset(0f, y), Size(size.width, h), r)
         val w = size.width * fraction.coerceIn(0f, 1f) * grow.value
+        val far = size.width * (fraction + planned).coerceIn(0f, 1f) * grow.value
+        if (planned > 0 && far > w) drawRoundRect(BearColors.Data.copy(alpha = 0.35f), Offset(0f, y), Size(maxOf(far, h), h), r)
         if (w > 0) drawRoundRect(BearColors.Data, Offset(0f, y), Size(maxOf(w, h), h), r)
         pace?.let { drawRect(ink.copy(alpha = 0.8f), Offset(size.width * it.coerceIn(0f, 1f) - 0.75.dp.toPx(), 0f), Size(1.5.dp.toPx(), size.height)) }
     }

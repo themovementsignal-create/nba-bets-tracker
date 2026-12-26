@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.muir.bear.Graph
 import com.muir.bear.data.Setting
-import com.muir.bear.data.Settings
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.ProgramReview
 import kotlinx.coroutines.launch
@@ -128,10 +127,7 @@ private fun ProgramBlockRow() {
             Muted(status?.let { "Since ${fmtDay(it.startDay)} · week ${it.weeksDone + 1} of ${it.reviewWeeks}" } ?: "Starts with your first workout")
         }
         TextButton(onClick = {
-            scope.launch {
-                dao.putSetting(Setting(Settings.PROGRAM_START, today().toString()))
-                dao.putSetting(Setting(Settings.PROGRAM_REVIEW_SNOOZE, ""))
-            }
+            scope.launch { Actions.startNewBlock() }
         }) { Text("Start new block") }
     }
 }

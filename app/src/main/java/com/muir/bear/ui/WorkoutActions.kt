@@ -8,12 +8,16 @@ import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.GearUsage
 import com.muir.bear.data.SessionType
+import com.muir.bear.data.Prefs
 import com.muir.bear.data.Settings
+import com.muir.bear.data.get
+import com.muir.bear.data.put
 import com.muir.bear.data.Venue
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.ExerciseNames
+import com.muir.bear.domain.WeekPlan
 
 /** Database actions shared by several screens. All are suspend and run off the main thread via Room. */
 object Actions {
@@ -55,7 +59,36 @@ object Actions {
             }
             dao.insertSets(sets)
         }
+        // Sets you put aside for this session, from Today or the block's page.
+        for (extra in dao.get(Prefs.NEXT_EXTRAS)) {
+            val ex = dao.exercise(extra.exerciseId) ?: continue
+            topUp(wid, if (equipment != null) Calc.substitute(ex, dao.alternatives(ex.id), { it.equipment }, equipment) else ex, extra.sets)
+        }
+        dao.put(Prefs.NEXT_EXTRAS, emptyList())
         wid
+    }
+
+    /** [sets] more of an exercise: on top of its own sets when the workout has it, else as a new one at the end. */
+    private suspend fun topUp(workoutId: Long, exercise: Exercise, sets: Int) {
+        val own = dao.sets(workoutId).filter { it.exerciseId == exercise.id && !it.isWarmup }.maxByOrNull { it.exerciseOrder }
+        if (own != null) repeat(sets) { addSet(workoutId, own.exerciseOrder) } else addExercise(workoutId, exercise, sets)
+    }
+
+    /** Puts more sets of an exercise in the workout you're in, or keeps them for the next one you start. */
+    suspend fun addToNext(exerciseId: Long, sets: Int) = Graph.db.withTransaction {
+        val active = dao.workoutInProgress()
+        if (active != null) dao.exercise(exerciseId)?.let { topUp(active.id, it, sets) }
+        else dao.put(Prefs.NEXT_EXTRAS, WeekPlan.parse(WeekPlan.format(dao.get(Prefs.NEXT_EXTRAS) + WeekPlan.Sets(exerciseId, sets))))
+    }
+
+    suspend fun dropFromNext(exerciseId: Long) = Graph.db.withTransaction {
+        dao.put(Prefs.NEXT_EXTRAS, dao.get(Prefs.NEXT_EXTRAS).filter { it.exerciseId != exerciseId })
+    }
+
+    /** The count starts again from today. */
+    suspend fun startNewBlock() = Graph.db.withTransaction {
+        dao.put(Prefs.PROGRAM_START, today())
+        dao.put(Prefs.PROGRAM_REVIEW_SNOOZE, null)
     }
 
     /**

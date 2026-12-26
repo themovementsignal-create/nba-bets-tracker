@@ -1,5 +1,7 @@
 package com.muir.bear.data
 
+import com.muir.bear.domain.Muscles
+import com.muir.bear.domain.WeekPlan
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -49,6 +51,23 @@ class OptionalIntPref(key: String) : Pref<Int?>(key, null) {
     override fun format(value: Int?) = value?.toString() ?: ""
 }
 
+/** Exercise ids, comma-separated. A new one of these must also be moved in ExerciseTidy.join. */
+class IdsPref(key: String) : Pref<List<Long>>(key, emptyList()) {
+    override fun parse(raw: String?) = raw.orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }.distinct()
+    override fun format(value: List<Long>) = value.joinToString(",")
+}
+
+/** The three muscles at most, by their [Muscles.all] names; anything else is dropped. */
+class MusclesPref(key: String) : Pref<List<String>>(key, emptyList()) {
+    override fun parse(raw: String?) = raw.orEmpty().split(',').mapNotNull(Muscles::named).distinct().take(WeekPlan.MOST_MUSCLES)
+    override fun format(value: List<String>) = value.joinToString(",")
+}
+
+class SetsPref(key: String) : Pref<List<WeekPlan.Sets>>(key, emptyList()) {
+    override fun parse(raw: String?) = WeekPlan.parse(raw)
+    override fun format(value: List<WeekPlan.Sets>) = WeekPlan.format(value)
+}
+
 private fun number(raw: String?): Double? = raw?.trim()?.replace(',', '.')?.toDoubleOrNull()
 
 /** The typed settings. Text-shaped ones with their own parsers (Today layout, Fuel phase…) stay in [Settings]. */
@@ -65,6 +84,10 @@ object Prefs {
     val PROGRAM_START = OptionalLongPref(Settings.PROGRAM_START)
     val PROGRAM_REVIEW_WEEKS = OptionalIntPref(Settings.PROGRAM_REVIEW_WEEKS)
     val PROGRAM_REVIEW_SNOOZE = OptionalLongPref(Settings.PROGRAM_REVIEW_SNOOZE)
+    val MAIN_LIFTS = IdsPref(Settings.MAIN_LIFTS)
+    val PUSH_MUSCLES = MusclesPref(Settings.PUSH_MUSCLES)
+    val PUSH_SETS = IntPref(Settings.PUSH_SETS, WeekPlan.TARGET)
+    val NEXT_EXTRAS = SetsPref(Settings.NEXT_EXTRAS)
     val ALARM_TIME = TextPref(Settings.ALARM_TIME, "06:30")
     /** Off until you set it: on means Android really is holding an alarm (WakeAlarm.sync). */
     val ALARM_ON = BoolPref(Settings.ALARM_ON, false)

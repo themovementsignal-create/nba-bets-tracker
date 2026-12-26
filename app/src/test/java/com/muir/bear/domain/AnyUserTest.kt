@@ -1,5 +1,9 @@
 package com.muir.bear.domain
 
+import kotlin.math.roundToInt
+import com.muir.bear.data.WorkoutSet
+import com.muir.bear.data.SetWithTime
+import com.muir.bear.data.ExerciseType
 import com.muir.bear.domain.HrvTrend.Level
 import com.muir.bear.domain.HrvTrend.Reading
 import com.muir.bear.domain.Insights.Form
@@ -102,5 +106,49 @@ class AnyUserTest {
             val awake = SleepAnalysis.summarise(night(Random(seed), scale, noise), emptyList()).awake
             assertTrue("movement x$scale, noise $noise: $awake min awake, not about 60", awake in 42..72)
         }
+    }
+
+    /** A lift over a six-week block: how often a flat one is called up, and a real gain is seen. */
+    @Test fun aLiftIsOnlySaidToHaveMovedWhenItDid() {
+        val r = Random(5)
+        fun calledUp(gain: Double, sessions: Int): Double {
+            val people = 1500
+            return (1..people).count {
+                val noise = 0.015 + r.nextDouble() * 0.025
+                val days = (0L..41L).shuffled(r).take(sessions).sorted()
+                val level = 40 + r.nextDouble() * 160
+                LiftTrend.move(days.map { d -> d to level * (1 + gain * d / 41) * (1 + r.nextGaussian() * noise) })!!.verdict == LiftTrend.Verdict.UP
+            } * 100.0 / people
+        }
+        assertTrue("flat, 6 sessions: ${calledUp(0.0, 6)}%", calledUp(0.0, 6) < 18)
+        assertTrue("flat, 12 sessions: ${calledUp(0.0, 12)}%", calledUp(0.0, 12) < 12)
+        assertTrue("+8%, 6 sessions: ${calledUp(0.08, 6)}%", calledUp(0.08, 6) > 58)
+        assertTrue("+8%, 12 sessions: ${calledUp(0.08, 12)}%", calledUp(0.08, 12) > 75)
+        assertTrue("falling 8% is never called up", calledUp(-0.08, 6) < 2)
+    }
+
+    /** Bodyweight lifts, where the plan can turn from near the limit to easy sets and back with no change in strength. */
+    @Test fun easierBodyweightSetsArentALossOfStrength() {
+        fun called(gain: Double, sessions: Int, effortChanges: Boolean): Map<LiftTrend.Verdict, Int> {
+            val r = Random(9)
+            return (1..1500).map {
+                val ability = 5 + r.nextDouble() * 11
+                val left = 1 + r.nextInt(3)
+                val later = if (effortChanges) (if (left >= 2) 0 else 4) else left
+                val turn = 1 + r.nextInt(sessions - 2)
+                val sets = (0 until sessions).map { i ->
+                    val can = ability * (1 + gain * i / (sessions - 1)) * (1 + r.nextGaussian() * 0.065)
+                    val reps = (can - if (i < turn) left else later).roundToInt().coerceAtLeast(1)
+                    val rpe = ((10 - (can - reps).coerceAtLeast(0.0) + r.nextGaussian() * 0.8) * 2).roundToInt() / 2.0
+                    SetWithTime(WorkoutSet(workoutId = i + 1L, exerciseId = 1, exerciseOrder = 0, setIndex = 0, reps = reps, rpe = rpe.coerceIn(5.0, 10.0), completed = true), i * 4L, "")
+                }
+                LiftTrend.block(ExerciseType.BODYWEIGHT, sets, -1, 80.0) { it }.move!!.verdict
+            }.groupingBy { it }.eachCount().mapValues { it.value * 100 / 1500 }
+        }
+        fun Map<LiftTrend.Verdict, Int>.moved() = (this[LiftTrend.Verdict.UP] ?: 0) + (this[LiftTrend.Verdict.DOWN] ?: 0)
+        assertTrue("flat, same effort: ${called(0.0, 6, false)}", called(0.0, 6, false).moved() < 12)
+        assertTrue("flat, effort changes: ${called(0.0, 6, true)}", called(0.0, 6, true).moved() < 32)
+        assertTrue("+25%, same effort: ${called(0.25, 12, false)}", (called(0.25, 12, false)[LiftTrend.Verdict.UP] ?: 0) > 65)
+        assertTrue("+25% is hardly ever called down: ${called(0.25, 6, true)}", (called(0.25, 6, true)[LiftTrend.Verdict.DOWN] ?: 0) < 4)
     }
 }

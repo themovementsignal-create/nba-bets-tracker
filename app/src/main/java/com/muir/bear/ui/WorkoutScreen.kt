@@ -244,6 +244,7 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
     when (val p = pickerFor) {
         PickerTarget.Add -> ExercisePickerDialog(
             title = "Add exercise",
+            pinned = rememberBlock()?.worthAdding().orEmpty(),
             onDismiss = { pickerFor = null },
             onPick = { e -> pickerFor = null; save { Actions.addExercise(workoutId, e) } },
         )

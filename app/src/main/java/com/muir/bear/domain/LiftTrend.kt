@@ -45,6 +45,56 @@ object LiftTrend {
         return if (keepAll && rated.size < byReps.size) Line(byReps, true) else Line(rated, false)
     }
 
+    /** [pct]: along the line through every session, start to end. [verdict]: NEW with under four sessions, UP or DOWN only when it's clear. */
+    data class Move(val pct: Double, val verdict: Verdict)
+
+    /**
+     * Did a lift move over a block? One session can be several percent off, so first against last calls
+     * a flat lift "up" 37 times in 100. This takes the middle slope between every two sessions, and calls
+     * it a move only past one and a half times the lift's own usual jump from session to session (and 1%):
+     * 14 in 100 at six sessions, 8 at twelve, while a real 8% gain is seen 64 and 80 times in 100.
+     */
+    fun move(points: List<Pair<Long, Double>>): Move? {
+        val p = points.groupBy { it.first }.map { (d, l) -> d to l.maxOf { it.second } }.sortedBy { it.first }
+        if (p.size < 2) return null
+        fun mid(xs: List<Double>) = Readiness.median(xs)!!
+        val slope = mid(p.indices.flatMap { i -> (i + 1..p.lastIndex).map { j -> (p[j].second - p[i].second) / (p[j].first - p[i].first) } })
+        val middle = mid(p.map { it.second })
+        // Where the line starts: the middle level, less half the climb.
+        val climb = slope * (p.last().first - p.first().first)
+        val from = (middle - climb / 2).takeIf { it > 0 } ?: return null
+        val pct = climb / from * 100
+        val jump = mid(p.zipWithNext { a, b -> kotlin.math.abs(b.second - a.second) / a.second * 100 })
+        val clear = maxOf(1.0, 1.5 * jump)
+        return Move(pct, if (p.size < 4) Verdict.NEW else if (pct >= clear) Verdict.UP else if (pct <= -clear) Verdict.DOWN else Verdict.STEADY)
+    }
+
+    /** A lift over a block: its line, and whether it moved. */
+    data class Block(val points: List<Pair<Long, Double>>, val move: Move?)
+
+    /**
+     * The block's page and the report both ask here. A bodyweight lift is drawn by the reps you did, but it
+     * only counts as moved when the reps you had left say so too: 4 near your limit and then an easy 2 is
+     * the same strength. On made-up people whose sets got harder or easier part-way, reps alone called 72
+     * flat lifts in 100 a move at six sessions, reps with those left 36, and both together 26 (7 when
+     * effort stayed the same). What it misses reads as no clear change.
+     */
+    fun block(type: String, history: List<SetWithTime>, sinceDay: Long, bodyKg: Double, dayOf: (Long) -> Long): Block {
+        val points = line(type, history, sinceDay, bodyKg, dayOf).points
+        val move = move(points)
+        if (type != ExerciseType.BODYWEIGHT || move == null) return Block(points, move)
+        val withLeft = history.filter { !it.set.isWarmup && it.set.rpe != null && dayOf(it.startedAt) > sinceDay }.groupBy { it.set.workoutId }.values
+            .map { s -> dayOf(s.first().startedAt) to s.maxOf { bodyweightReps(it.set.weightKg ?: 0.0, it.set.reps ?: 0, bodyKg, it.set.rpe) } }.filter { it.second > 0 }
+        val second = move(withLeft)?.takeIf { it.verdict != Verdict.NEW }
+        return Block(points, if (second == null) move else agreed(move, second))
+    }
+
+    /** The smaller of the two moves, and only a move at all when both call it. */
+    private fun agreed(a: Move, b: Move) = Move(
+        if (a.pct * b.pct <= 0) 0.0 else if (kotlin.math.abs(a.pct) < kotlin.math.abs(b.pct)) a.pct else b.pct,
+        if (a.verdict == b.verdict || a.verdict == Verdict.NEW) a.verdict else Verdict.STEADY,
+    )
+
     /** Where the line went clearly past everything before it (1% or more), to mark on the chart. */
     fun highs(points: List<Pair<Long, Double>>): Set<Int> {
         var best = points.firstOrNull()?.second ?: return emptySet()
