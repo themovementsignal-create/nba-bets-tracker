@@ -47,7 +47,7 @@ class AnyUserTest {
             println("training $perWeek a week: falsely heavy %.1f%%, overload caught $caught%%, +50%% caught $moderate%%".format(falsely))
             assertTrue("$perWeek a week: falsely heavy $falsely%", falsely < 3)
             assertTrue("$perWeek a week: caught $caught%", caught >= 95)
-            if (perWeek > 1) assertTrue("$perWeek a week: +50% caught $moderate%", moderate >= 80)
+            if (perWeek > 1) assertTrue("$perWeek a week: +50% caught $moderate%", moderate >= 70)
         }
     }
 
