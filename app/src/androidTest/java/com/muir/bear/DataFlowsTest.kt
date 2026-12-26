@@ -273,4 +273,30 @@ class DataFlowsTest {
         assertEquals(2, dao.sets(wid).size)
         assertTrue(dao.sets(wid).all { it.completed })
     }
+
+    /** Going round together, apart again, and in another order: every set stays, with what was logged. */
+    @Test fun supersetAndOrderKeepEverySet() = runBlocking {
+        val ids = listOf("Round A", "Round B", "Round C").map { dao.insertExercise(Exercise(name = it, type = ExerciseType.WEIGHT_REPS)) }
+        val wid = dao.insertWorkout(Workout(name = "Rounds", startedAt = System.currentTimeMillis()))
+        ids.forEachIndexed { o, e -> dao.insertSets((0..2).map { WorkoutSet(workoutId = wid, exerciseId = e, exerciseOrder = o, setIndex = it, weightKg = 10.0 * o + it, reps = 5, completed = o == 0 && it == 0) }) }
+        suspend fun groups() = dao.sets(wid).groupBy { it.exerciseOrder }.toSortedMap().values.map { g -> g.minOf { it.id } }
+        suspend fun logged() = dao.sets(wid).map { listOf(it.id, it.exerciseId, it.setIndex, it.weightKg, it.reps, it.completed) }.toSet()
+        val (a, b, c) = groups()
+        val before = logged()
+
+        Actions.setSuperset(wid, listOf(a, c), "A", listOf(a, c, b))
+        assertEquals(listOf(a, c, b), groups())
+        assertEquals(setOf(ids[0], ids[2]), dao.sets(wid).filter { it.superset == "A" }.map { it.exerciseId }.toSet())
+        assertEquals(before, logged())
+
+        Actions.addRound(wid, listOf(0, 1))
+        assertEquals(listOf(4, 4, 3), dao.sets(wid).groupBy { it.exerciseOrder }.toSortedMap().values.map { it.size })
+        assertTrue("a new round joins the superset", dao.sets(wid).filter { it.exerciseOrder < 2 }.all { it.superset == "A" })
+
+        Actions.setSuperset(wid, listOf(a, c), "")
+        assertTrue(dao.sets(wid).all { it.superset.isEmpty() })
+        Actions.reorderExercises(wid, listOf(b, a, c))
+        assertEquals(listOf(b, a, c), groups())
+        assertTrue(logged().containsAll(before))
+    }
 }
