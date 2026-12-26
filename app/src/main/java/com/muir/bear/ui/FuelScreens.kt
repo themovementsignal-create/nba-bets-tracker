@@ -129,7 +129,7 @@ private fun FuelRuleRow(rule: FuelRule, check: FuelCheck?, applies: Boolean, onA
             .then(if (rule.kind == RuleKind.COUNTER) Modifier else Modifier.clickable { onAction(RuleAction.Toggle) }),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 rule.label, style = MaterialTheme.typography.bodyLarge,
                 color = if (applies) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
