@@ -11,8 +11,8 @@ import kotlin.math.sqrt
  *    main muscles count 1, "also works" counts ½ (common convention in volume research).
  *  - Fitness/fatigue: Banister impulse-response, as exponentially weighted averages of daily
  *    load (session RPE × minutes) with 42-day (fitness) and 7-day (fatigue) time constants,
- *    the same constants TrainingPeaks uses. Form = fitness − fatigue.
- *  - Sleep: debt against your stated need over 7 nights; regularity as the spread (standard
+ *    the same constants TrainingPeaks uses. Form = fitness − fatigue, read at the start of the day.
+ *  - Sleep: hours short of your stated need over 7 nights, long nights paying back short ones; regularity as the spread (standard
  *    deviation) of bed and wake times.
  *  - Plateau: best estimated 1RM in the last 4 weeks vs the 4 weeks before.
  */
@@ -42,8 +42,12 @@ object Insights {
     }
 
     /**
-     * Daily fitness and fatigue from [loads] (day to session RPE × minutes; several sessions on a
-     * day add up), from the first day with load up to [today].
+     * Fitness and fatigue at the end of each day from [loads] (day to session RPE × minutes; several
+     * sessions on a day add up), from the first day with load up to [today].
+     *
+     * Both averages start from nothing, and the slow one takes months to fill, so uncorrected the
+     * first weeks always read as heavy fatigue. Dividing by the share of history seen so far takes
+     * that out: steady training reads as balanced from the start.
      */
     fun fitnessFatigue(loads: List<Pair<Long, Double>>, today: Long, fitnessDays: Double = 42.0, fatigueDays: Double = 7.0): List<LoadDay> {
         if (loads.isEmpty()) return emptyList()
@@ -51,18 +55,28 @@ object Insights {
         val start = byDay.keys.min()
         var fit = 0.0
         var fat = 0.0
+        var fitSeen = 0.0
+        var fatSeen = 0.0
         val out = ArrayList<LoadDay>()
         for (d in start..today) {
             val l = byDay[d] ?: 0.0
             fit += (l - fit) / fitnessDays
             fat += (l - fat) / fatigueDays
-            out += LoadDay(d, l, fit, fat)
+            fitSeen += (1 - fitSeen) / fitnessDays
+            fatSeen += (1 - fatSeen) / fatigueDays
+            out += LoadDay(d, l, fit / fitSeen, fat / fatSeen)
         }
         return out
     }
 
-    /** Days of history the model needs before its reading means much. */
-    const val BASELINE_DAYS = 14
+    /** Days of history the model needs before its reading means much: four weeks to know what's usual. */
+    const val BASELINE_DAYS = 28
+
+    /**
+     * The days up to the start of [today]: what you carry into it. Form is always read this way (as
+     * TrainingPeaks does), so a day that isn't over never looks like a rest day.
+     */
+    fun carriedInto(days: List<LoadDay>, today: Long): List<LoadDay> = days.filter { it.day < today }
 
     /** Form relative to fitness, or null until there's enough history. */
     fun formRatio(days: List<LoadDay>): Double? {
@@ -71,18 +85,21 @@ object Insights {
         return day.form / day.fitness
     }
 
+    /** Below this, recent load is well past what you're used to. */
+    const val HEAVY = -0.3
+    const val FRESH = 0.15
+
     /** Plain-language reading of form relative to fitness (thresholds as ratios, so they scale). */
     fun formLabel(days: List<LoadDay>): String {
-        val day = days.lastOrNull() ?: return "No training load logged yet"
-        if (days.size < BASELINE_DAYS || day.fitness < 1.0) {
+        val r = formRatio(days)
+        if (r == null) {
             val left = BASELINE_DAYS - days.size
             return if (left > 0) "Building a baseline: about $left more ${if (left == 1) "day" else "days"}" else "Building a baseline"
         }
-        val r = day.form / day.fitness
         return when {
-            r < -0.3 -> "Heavy fatigue: a lighter few days would help"
+            r < HEAVY -> "Heavy fatigue: a lighter few days would help"
             r < -0.1 -> "Training hard: fatigue above fitness"
-            r <= 0.15 -> "Balanced"
+            r <= FRESH -> "Balanced"
             else -> "Fresh: fatigue has cleared"
         }
     }
@@ -96,7 +113,8 @@ object Insights {
         val recent = nights.filter { it.day in (today - days + 1)..today }
         if (recent.isEmpty()) return null
         val hours = recent.map { it.hours }
-        val debt = hours.sumOf { (needHours - it).coerceAtLeast(0.0) }
+        // A balance over the week: a long night pays back a short one, but you can't bank ahead.
+        val debt = hours.sumOf { needHours - it }.coerceAtLeast(0.0)
         fun clockMin(t: Long, pivotHour: Int): Double {
             // Minutes after a pivot hour so a bedtime of 23:30 and 00:30 are 60 min apart, not 23 h.
             val c = Instant.ofEpochMilli(t).atZone(zone).toLocalTime()

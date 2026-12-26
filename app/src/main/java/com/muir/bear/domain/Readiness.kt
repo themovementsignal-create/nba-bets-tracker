@@ -57,8 +57,8 @@ object Readiness {
         i.soreness?.let { s -> if (s >= 4) out += Signal(Level.POOR, "Soreness $s/5") else if (s <= 2) out += Signal(Level.GOOD, "Little soreness ($s/5)") }
         i.formRatio?.let { r ->
             when {
-                r < -0.3 -> out += Signal(Level.POOR, "Heavy recent training load")
-                r > 0.15 -> out += Signal(Level.GOOD, "Fatigue has cleared")
+                r < Insights.HEAVY -> out += Signal(Level.POOR, "Heavy recent training load")
+                r > Insights.FRESH -> out += Signal(Level.GOOD, "Fatigue has cleared")
             }
         }
         i.niggles.filter { it.second >= 5 }.forEach { (where, sev) -> out += Signal(Level.POOR, "$where niggle $sev/10") }

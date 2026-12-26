@@ -18,21 +18,49 @@ class InsightsTest {
         assertEquals(1.0, m["hamstrings"]!!, 1e-9)
     }
 
-    @Test fun fitnessFatigueRespondsAtDifferentSpeeds() {
-        val loads = (0L until 28L).map { it to 300.0 }
-        val days = Insights.fitnessFatigue(loads, 27)
-        val last = days.last()
-        assertTrue(last.fatigue > last.fitness) // fatigue catches up faster
+    @Test fun steadyTrainingIsBalancedFromTheStart() {
+        val everyDay = Insights.fitnessFatigue((0L until 60L).map { it to 300.0 }, 59)
+        everyDay.forEach { assertEquals(300.0, it.fitness, 1e-6); assertEquals(300.0, it.fatigue, 1e-6) }
+        // Three sessions a week for two months: never "heavy fatigue" once there's a baseline.
+        val loads = (0L until 60L).filter { it % 7 in listOf(0L, 2L, 4L) }.map { it to 350.0 }
+        for (day in 28L..59L) {
+            val into = Insights.carriedInto(Insights.fitnessFatigue(loads, day), day)
+            val ratio = Insights.formRatio(into)!!
+            assertTrue("day $day: $ratio", ratio in -0.3..0.4)
+        }
+    }
+
+    @Test fun fatigueRisesAndClearsFasterThanFitness() {
+        val steady = (0L until 42L).map { it to 200.0 }
+        val harder = steady + (42L until 49L).map { it to 500.0 }
+        val pushed = Insights.fitnessFatigue(harder, 48)
+        assertEquals("Heavy fatigue: a lighter few days would help", Insights.formLabel(pushed))
         // A week off: fatigue drops much faster than fitness.
-        val rested = Insights.fitnessFatigue(loads, 34).last()
-        assertTrue(rested.fatigue < last.fatigue / 2)
-        assertTrue(rested.fitness > last.fitness * 0.8)
-        assertTrue(rested.form > 0)
-        assertEquals("Fresh: fatigue has cleared", Insights.formLabel(Insights.fitnessFatigue(loads, 34)))
-        // One session isn't enough history for a reading.
+        val rested = Insights.fitnessFatigue(harder, 55)
+        assertTrue(rested.last().fatigue < pushed.last().fatigue / 2)
+        assertTrue(rested.last().fitness > pushed.last().fitness * 0.75)
+        assertEquals("Fresh: fatigue has cleared", Insights.formLabel(rested))
+    }
+
+    @Test fun todayIsntARestDayUntilItsOver() {
+        val loads = (0L until 40L step 2).map { it to 300.0 }
+        val asOf39 = Insights.fitnessFatigue(loads, 39)
+        val asOf40 = Insights.fitnessFatigue(loads, 40) // nothing logged yet on day 40
+        assertEquals(Insights.formRatio(asOf39), Insights.formRatio(Insights.carriedInto(asOf40, 40)))
+    }
+
+    @Test fun aReadingNeedsFourWeeks() {
         val one = Insights.fitnessFatigue(listOf(0L to 300.0), 0)
-        assertEquals("Building a baseline: about 13 more days", Insights.formLabel(one))
+        assertEquals("Building a baseline: about 27 more days", Insights.formLabel(one))
         assertEquals(null, Insights.formRatio(one))
+        assertEquals("Building a baseline: about 28 more days", Insights.formLabel(emptyList()))
+    }
+
+    @Test fun aLongNightPaysBackAShortOne() {
+        fun debt(vararg hours: Double) = Insights.sleepStats(hours.mapIndexed { i, h -> Night(i + 1L, 0, 0, h) }, 8.0, today = hours.size.toLong())!!.debtHours
+        assertEquals(0.0, debt(7.0, 9.0, 8.0), 1e-9)
+        assertEquals(2.0, debt(6.0, 7.0, 9.0), 1e-9)
+        assertEquals("nothing banked ahead", 0.0, debt(10.0, 9.0), 1e-9)
     }
 
     @Test fun sleepDebtAndSpread() {

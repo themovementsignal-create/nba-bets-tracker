@@ -77,15 +77,15 @@ fun WeeklySummaryScreen(nav: Nav) {
 
     val sections = buildList {
         // Training
-        val strength = summaries.map { it.workout }.filter { it.endedAt != null }
+        val strength = summaries.filter { it.workout.endedAt != null }
         val sport = activities.filter { it.type == SessionType.CONDITIONING || it.type == SessionType.BASKETBALL }
-        val sw = strength.filter { inWeek(it.startedAt.toLocalDate().toEpochDay()) }
+        val sw = strength.filter { inWeek(it.workout.startedAt.toLocalDate().toEpochDay()) }
         val cw = sport.filter { inWeek(it.startedAt.toLocalDate().toEpochDay()) }
         val loads = trainingLoads(strength, activities)
         val load = loads.filter { inWeek(it.first) }.sumOf { it.second }
         val prevLoad = loads.filter { inPrev(it.first) }.sumOf { it.second }
-        val minutes = sw.sumOf { ((it.endedAt!! - it.startedAt) / 60_000).toInt() } + cw.sumOf { it.durationMin }
-        val loadDays = Insights.fitnessFatigue(loads, to)
+        val minutes = sw.sumOf { it.minutes } + cw.sumOf { it.durationMin }
+        val loadDays = Insights.fitnessFatigue(loads, to).let { if (to == today()) Insights.carriedInto(it, to) else it }
         add(Section("Training", buildList {
             add("${sw.size} strength ${if (sw.size == 1) "session" else "sessions"}, ${cw.size} conditioning, $minutes min in all.")
             if (prevLoad > 0) add("Load ${load.roundToInt()} (${"%+d".format(((load - prevLoad) / prevLoad * 100).roundToInt())}% vs the week before).")

@@ -52,6 +52,7 @@ import com.muir.bear.domain.Calc
 import com.muir.bear.domain.ProgramReview
 import com.muir.bear.io.DataIO
 import com.muir.bear.domain.Strength
+import com.muir.bear.domain.TrainingLoad
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.Exercise
 import com.muir.bear.data.WorkoutSet
@@ -250,7 +251,7 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
         BlockReport.Session(
             day = w.startedAt.toLocalDate(),
             name = w.name,
-            minutes = w.endedAt?.let { ((it - w.startedAt) / 60_000).toInt() },
+            minutes = w.endedAt?.let { end -> TrainingLoad.minutes(w.startedAt, end, setsByWorkout[w.id].orEmpty().mapNotNull { it.completedAt }.maxOrNull()) },
             rpe = w.rpe,
             notes = w.notes,
             exercises = done,

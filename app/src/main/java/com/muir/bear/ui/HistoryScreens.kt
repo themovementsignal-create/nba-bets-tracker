@@ -53,6 +53,7 @@ import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Muscles
 import com.muir.bear.domain.Strength
+import com.muir.bear.domain.TrainingLoad
 import com.muir.bear.domain.Stairs
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -149,7 +150,7 @@ private fun WorkoutList(nav: Nav) {
             val w = s.workout
             SectionCard(onClick = { nav.go(Screen.WorkoutDetail(w.id)) }) {
                 Text(w.name, style = MaterialTheme.typography.titleLarge)
-                val dur = w.endedAt?.let { (it - w.startedAt) / 60_000 } ?: 0
+                val dur = s.minutes.toLong()
                 Muted(
                     "${fmtDateTime(w.startedAt)} · ${fmtMinutes(dur)}" +
                         (s.volume?.takeIf { it > 0 }?.let { " · ${fmtVolume(it)}" } ?: "") +
@@ -210,8 +211,8 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (w != null) {
-                val dur = (w.endedAt ?: System.currentTimeMillis()) - w.startedAt
                 val done = sets.filter { it.completed }
+                val minutes = TrainingLoad.minutes(w.startedAt, w.endedAt ?: System.currentTimeMillis(), done.mapNotNull { it.completedAt }.maxOrNull().takeIf { w.endedAt != null })
                 val volume = done.sumOf { setVolume(exercises[it.exerciseId]?.type ?: ExerciseType.WEIGHT_REPS, it) }
                 val prs = done.filter { !it.isWarmup }.groupBy { it.exerciseId }.mapNotNull { (exId, g) ->
                     val type = exercises[exId]?.type ?: ExerciseType.WEIGHT_REPS
@@ -226,8 +227,8 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                     ?.let { lt -> summaries.firstOrNull { it.workout.id == lt.id }?.volume }
                 item {
                     Column(Modifier.padding(horizontal = 4.dp)) {
-                        Muted(fmtDateTime(w.startedAt) + " · " + fmtMinutes(dur / 60_000))
-                        w.rpe?.let { Muted("Session RPE $it · load ${it * (dur / 60_000)}") }
+                        Muted(fmtDateTime(w.startedAt) + " · " + fmtMinutes(minutes.toLong()))
+                        w.rpe?.let { Muted("Session RPE $it · load ${it * minutes}") }
                     }
                 }
                 item {

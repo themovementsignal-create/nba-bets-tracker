@@ -139,9 +139,9 @@ fun HomeScreen(nav: Nav) {
         sport.count { it.startedAt.toLocalDate().let { d -> d.year == todayDate.year && d.month == todayDate.month } }
 
     // Weekly load = session RPE × minutes
-    val loadItems = trainingLoads(finished, activities)
+    val loadItems = trainingLoads(workouts, activities)
     val weeks = Calc.weekly(loadItems, todayDate, weeks = 8)
-    val loadDays = Insights.fitnessFatigue(loadItems, today())
+    val loadDays = Insights.carriedInto(Insights.fitnessFatigue(loadItems, today()), today())
 
     val todayProtein = proteins.filter { it.day == today() }.sumOf { it.grams }
     val proteinHitDays = (0L..6L).count { off -> proteins.filter { it.day == today() - off }.sumOf { it.grams } >= proteinMin }

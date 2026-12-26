@@ -27,25 +27,25 @@ import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.SessionType
 import com.muir.bear.data.Settings
 import com.muir.bear.data.Workout
+import com.muir.bear.data.WorkoutSummary
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Insights
 import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Muscles
 import com.muir.bear.domain.Strength
+import com.muir.bear.domain.TrainingLoad
 import com.muir.bear.domain.asLift
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
-/** Daily training load (session RPE × minutes) from finished workouts and conditioning sessions. */
-fun trainingLoads(finished: List<Workout>, activities: List<Activity>): List<Pair<Long, Double>> =
-    finished.mapNotNull { w ->
-        val rpe = w.rpe ?: return@mapNotNull null
-        val end = w.endedAt ?: return@mapNotNull null
-        w.startedAt.toLocalDate().toEpochDay() to rpe * (end - w.startedAt) / 60_000.0
-    } + activities
-        .filter { it.type == SessionType.BASKETBALL || it.type == SessionType.CONDITIONING }
-        .mapNotNull { a -> a.rpe?.let { a.startedAt.toLocalDate().toEpochDay() to (it * a.durationMin).toDouble() } }
+/** Training load per session (session RPE × minutes) from finished workouts and conditioning sessions. */
+fun trainingLoads(finished: List<WorkoutSummary>, activities: List<Activity>): List<Pair<Long, Double>> = TrainingLoad.daily(
+    finished.filter { it.workout.endedAt != null }
+        .map { TrainingLoad.Session(it.workout.startedAt.toLocalDate().toEpochDay(), it.minutes, it.workout.rpe) } +
+        activities.filter { it.type == SessionType.BASKETBALL || it.type == SessionType.CONDITIONING }
+            .map { TrainingLoad.Session(it.startedAt.toLocalDate().toEpochDay(), it.durationMin, it.rpe) },
+)
 
 /** Everything the Insights screen needs from the database, loaded once when it opens. */
 private class InsightData(
@@ -73,13 +73,14 @@ fun InsightsScreen(nav: Nav) {
 
         // ---------- Fitness and fatigue ----------
         item {
-            val days = Insights.fitnessFatigue(trainingLoads(summaries.map { it.workout }, activities), today)
+            val days = Insights.fitnessFatigue(trainingLoads(summaries, activities), today)
             SectionCard("Fitness and fatigue") {
+                val into = Insights.carriedInto(days, today)
                 val last = days.lastOrNull()
                 if (last == null) {
                     Muted("Finish a workout with a session RPE to start this.")
                 } else {
-                    Text(Insights.formLabel(days), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(Insights.formLabel(into), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Gap(4)
                     val shown = days.filter { it.day > today - 56 }
                     LineChart(
@@ -93,8 +94,8 @@ fun InsightsScreen(nav: Nav) {
                     Gap(4)
                     StatLine("Fitness (6-week trend)", last.fitness.roundToInt().toString(), MaterialTheme.colorScheme.primary)
                     StatLine("Fatigue (last week or so)", last.fatigue.roundToInt().toString())
-                    StatLine("Form (fitness − fatigue)", last.form.roundToInt().toString())
-                    HowItWorks { Muted("Load = session RPE × minutes. Fitness builds and fades slowly; fatigue rises and clears within days. Banister's model, as used by TrainingPeaks.") }
+                    into.lastOrNull()?.let { StatLine("Form going into today", "%+d".format(it.form.roundToInt())) }
+                    HowItWorks { Muted("Load = session RPE × minutes. Fitness is your average over about six weeks, fatigue over about one; form is the gap between them at the start of the day. Banister's model, as used by TrainingPeaks. It only sees load, so trust how you feel over it. A session you didn't rate gets your usual rating.") }
                 }
             }
         }
@@ -161,7 +162,7 @@ fun InsightsScreen(nav: Nav) {
                     s14?.bedSpreadMin?.let { StatLine("Bedtime varies by", "± ${it.roundToInt()} min") }
                     s14?.wakeSpreadMin?.let { StatLine("Wake time varies by", "± ${it.roundToInt()} min") }
                     Gap(4)
-                    HowItWorks { Muted("Debt is the hours short of your need, summed over the week. Regular bed and wake times (within about ±30 min) help recovery as much as total hours. Set your need in Targets & settings.") }
+                    HowItWorks { Muted("Debt is how far the week's total falls short of your need; a long night pays back a short one. Regular bed and wake times (within about ±30 min) help recovery as much as total hours. Set your need in Targets & settings.") }
                 }
             }
         }

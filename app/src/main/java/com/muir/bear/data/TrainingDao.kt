@@ -9,13 +9,19 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
+import com.muir.bear.domain.TrainingLoad
 import kotlinx.coroutines.flow.Flow
 
 data class WorkoutSummary(
     @Embedded val workout: Workout,
     val setCount: Int,
     val volume: Double?,
-)
+    /** When the last set was ticked, or null (imported workouts don't say). */
+    val lastSetAt: Long?,
+) {
+    /** Minutes trained, or 0 while it's still going. */
+    val minutes: Int get() = workout.endedAt?.let { TrainingLoad.minutes(workout.startedAt, it, lastSetAt) } ?: 0
+}
 
 data class SetWithTime(
     @Embedded val set: WorkoutSet,
@@ -128,7 +134,8 @@ interface TrainingDao {
         "SELECT w.*, " +
             "(SELECT COUNT(*) FROM workout_set s WHERE s.workoutId = w.id AND s.completed = 1) AS setCount, " +
             "(SELECT SUM(MAX(COALESCE(s.weightKg, 0), 0) * COALESCE(s.reps, 0)) FROM workout_set s " +
-            "  WHERE s.workoutId = w.id AND s.completed = 1) AS volume " +
+            "  WHERE s.workoutId = w.id AND s.completed = 1) AS volume, " +
+            "(SELECT MAX(s.completedAt) FROM workout_set s WHERE s.workoutId = w.id AND s.completed = 1) AS lastSetAt " +
             "FROM workout w WHERE w.endedAt IS NOT NULL ORDER BY w.startedAt DESC"
     )
     fun workoutSummaries(): Flow<List<WorkoutSummary>>
