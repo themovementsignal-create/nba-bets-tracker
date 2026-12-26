@@ -93,7 +93,9 @@ Methods from published exercise science, built into the app (no copied code). Ho
 ## Phase 3c: Workout screen and a sharper look (designed on a prototype; build after sign-off)
 - [ ] The exercise you're on is always at the top: finish it and the next slides up, the rest wait below as one-liners, finished ones fold away underneath. Leaving the screen and coming back never loses your place
 - [ ] Exercises done together share one card and run as rounds; any exercise can be started now or added to the round mid-session, and a half-done one keeps its sets and waits first in line
-- [ ] Target, suggested load and last time stay in view on every lift, with one line: push, hold or ease off. Once a set today is rated, the suggestion follows today, not last session
+- [ ] Under each lift's name, a small stack of fine print: Target, Suggested, Previous, Est. 1RM (never spread across the top as tiles). The 1RM shown is the number the suggestion is worked out from, and once a set today is rated both follow today. Tap it for why
+- [ ] Good news is a mark, not words: a small arrow when a set beats last time, a small trophy for a record. No "New best" labels
+- [ ] Colours: green, amber and red only for how the body is doing; bronze for everything else
 - [ ] The rest and work clock has its own place at the bottom and never moves the sets; tap it for a full-screen ring. "How hard?" sits with it
 - [ ] Timed sets count down in supersets too, and "/side" holds count left, switch, right
 - [ ] Tap a number for a small card (how it's going, the last 12 weeks, a way through to the full report where there is one) instead of opening a page
