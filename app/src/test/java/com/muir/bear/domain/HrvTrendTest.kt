@@ -42,11 +42,26 @@ class HrvTrendTest {
         assertEquals(0, HrvTrend.morningsNeeded(normal, 30))
     }
 
+    @Test fun nightShiftsHaveTheirOwnMorning() {
+        val nights = normal.map { it.copy(hour = 16) }
+        assertEquals(HrvTrend.status(normal, 30), HrvTrend.status(nights, 30))
+        // For them it's the odd 6 am reading that doesn't belong; and 23:00 and 01:00 are two hours apart.
+        assertEquals(HrvTrend.status(nights, 30), HrvTrend.status(nights + Reading(30, 150.0, hour = 6), 30))
+        assertEquals(30, HrvTrend.daily(normal.map { it.copy(hour = if (it.day % 2 == 0L) 23 else 1) }).size)
+    }
+
+    @Test fun fewMorningsNeedABiggerChange() {
+        val days = normal.filter { it.day <= 23 }
+        fun week(n: Int) = HrvTrend.status(days + (31L - n..30L).map { Reading(it, 50.0) }, 30)!!
+        val three = week(3); val seven = week(7)
+        assertTrue(three.low < seven.low && three.high > seven.high)
+    }
+
     @Test fun eveningAndUnclearReadingsAreLeftOut() {
         val junk = listOf(Reading(30, 150.0, hour = 20), Reading(29, 150.0, unclearPct = 13.0))
         assertEquals(HrvTrend.status(normal, 30), HrvTrend.status(normal + junk, 30))
         assertEquals(50.0, HrvTrend.average(listOf(Reading(1, 40.0), Reading(2, 62.5)) + junk)!!, 1e-6)
-        assertNull(HrvTrend.average(junk))
+        assertNull(HrvTrend.average(listOf(Reading(29, 150.0, unclearPct = 13.0))))
         // Two readings on one morning count once.
         assertEquals(1, HrvTrend.daily(listOf(Reading(1, 50.0), Reading(1, 50.0))).size)
     }

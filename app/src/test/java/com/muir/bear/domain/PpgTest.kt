@@ -54,31 +54,10 @@ class PpgTest {
         assertTrue(r.beats in 115..122)
     }
 
-    /** Resting pulse at 30 fps with breathing in the heart rate, a second bump on each beat, and [knocks] small finger movements. */
-    private fun resting(rmssd: Double, knocks: Int, seed: Int): Triple<DoubleArray, DoubleArray, Double> {
-        val rnd = Random(seed)
-        fun gauss(x: Double, s: Double) = exp(-(x * x) / (2 * s * s))
-        fun normal() = sqrt(-2 * kotlin.math.ln(1 - rnd.nextDouble())) * sin(2 * PI * rnd.nextDouble())
-        val shape = List(75) { sin(2 * PI * 0.22 * 0.93 * it + seed) + 0.35 * normal() }
-        val raw = sqrt((1 until shape.size).sumOf { (shape[it] - shape[it - 1]).let { d -> d * d } } / (shape.size - 1))
-        val beats = shape.runningFold(0.3) { t, x -> t + 0.93 + x * rmssd / 1000 / raw }.filter { it < 61 }
-        val rr = beats.filter { it < 60 }.zipWithNext { a, b -> (b - a) * 1000 }
-        val hits = List(knocks) { Triple(3 + 54 * rnd.nextDouble(), (if (rnd.nextBoolean()) 1 else -1) * (0.6 + 1.4 * rnd.nextDouble()), 0.08 + 0.2 * rnd.nextDouble()) }
-        val t = DoubleArray(1800) { it / 30.0 }
-        val v = DoubleArray(1800) { i ->
-            val x = t[i]
-            var s = 0.5 * sin(2 * PI * 0.23 * x) + 0.04 * normal()
-            for (b in beats) if (x - b in -0.3..1.0) s += gauss(x - b - 0.17, 0.075) + 0.38 * gauss(x - b - 0.42, 0.11)
-            for ((at, size, width) in hits) s += size * gauss(x - at, width)
-            180 - 3 * s
-        }
-        return Triple(t, v, sqrt(rr.zipWithNext { a, b -> (b - a) * (b - a) }.average()))
-    }
-
     /** Typical and worst-in-ten error of RMSSD over 60 recordings, as a share of the true value. */
     private fun errors(rmssd: Double, knocks: Int): Pair<Double, Double> {
         val e = (1..60).mapNotNull { seed ->
-            val (t, v, truth) = resting(rmssd, knocks, seed)
+            val (t, v, truth) = FakePulse.resting(rmssd, knocks, seed)
             Ppg.analyze(t, v)?.takeIf { it.quality != Ppg.Quality.POOR }?.let { kotlin.math.abs(it.rmssdMs / truth - 1) }
         }.sorted()
         assertTrue("only ${e.size} readings", e.size >= 45)

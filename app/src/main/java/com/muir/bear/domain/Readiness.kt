@@ -21,7 +21,7 @@ object Readiness {
         val debtHours: Double? = null,
         val energy: Int? = null,
         val soreness: Int? = null,
-        val formRatio: Double? = null,
+        val form: Insights.Form? = null,
         val niggles: List<Pair<String, Int>> = emptyList(),
         val hrv: HrvTrend.Status? = null,
     )
@@ -50,11 +50,10 @@ object Readiness {
             }
         }
         i.soreness?.let { s -> if (s >= 4) out += Signal(Level.POOR, "Soreness $s/5") else if (s <= 2) out += Signal(Level.GOOD, "Little soreness ($s/5)") }
-        i.formRatio?.let { r ->
-            when {
-                r < Insights.HEAVY -> out += Signal(Level.POOR, "Heavy recent training load")
-                r > Insights.FRESH -> out += Signal(Level.GOOD, "Fatigue has cleared")
-            }
+        when (i.form) {
+            Insights.Form.HEAVY -> out += Signal(Level.POOR, "Heavy recent training load")
+            Insights.Form.FRESH -> out += Signal(Level.GOOD, "Fatigue has cleared")
+            else -> {}
         }
         i.niggles.filter { it.second >= 5 }.forEach { (where, sev) -> out += Signal(Level.POOR, "$where niggle $sev/10") }
         i.hrv?.let { out += hrvSignal(it) }

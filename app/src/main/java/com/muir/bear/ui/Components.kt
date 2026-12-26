@@ -267,6 +267,9 @@ fun StatLine(label: String, value: String, valueColor: Color = Color.Unspecified
     }
 }
 
+/** Your bodyweight for scoring loaded and assisted bodyweight sets (domain/SetMath `bodyKg`), kept up to date by AppRoot. */
+val LocalBodyKg = androidx.compose.runtime.compositionLocalOf { com.muir.bear.domain.DEFAULT_BODY_KG }
+
 // ---------- Charts (drawn by hand to avoid a chart dependency) ----------
 
 /**

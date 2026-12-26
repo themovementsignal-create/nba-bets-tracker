@@ -6,18 +6,24 @@ import com.muir.bear.data.WorkoutSet
 // How a logged set is measured and written, by exercise type. Shared by the workout screen,
 // history, PRs and the training report.
 
-/** Added load is scored against this bodyweight. Fixed, so old scores never move when your weight does. */
-const val REFERENCE_BODY_KG = 80.0
+/** Used until you've logged a bodyweight. */
+const val DEFAULT_BODY_KG = 80.0
+
+/**
+ * The bodyweight that added load and help are scored against: the middle of your last 14 weigh-ins
+ * ([newestFirst]). One number for every set, old and new, so a change in weight never makes a PR.
+ */
+fun bodyKg(newestFirst: List<Double>): Double = Readiness.median(newestFirst.filter { it > 0 }.take(14)) ?: DEFAULT_BODY_KG
 
 /**
  * A bodyweight set as reps at bodyweight, so loaded, plain and assisted sets sit on one scale:
- * 12 plain reps score 12; +10 kg × 5 scores about 9; with help you score between 0 and 1, the
+ * 12 plain reps score 12; +10 kg × 5 scores about 9 at 80 kg, 12 at 50 kg; with help you score between 0 and 1, the
  * share of the way to a first rep on your own.
  */
-fun bodyweightReps(addedKg: Double, reps: Int): Double {
+fun bodyweightReps(addedKg: Double, reps: Int, bodyKg: Double): Double {
     if (reps <= 0) return 0.0
     if (addedKg == 0.0) return reps.toDouble()
-    val ratio = Strength.e1rm(REFERENCE_BODY_KG + addedKg, reps) / REFERENCE_BODY_KG
+    val ratio = Strength.e1rm(bodyKg + addedKg, reps) / bodyKg
     val twoReps = 1 + 2 / 30.0
     return when {
         ratio <= 1 -> ratio
@@ -30,11 +36,11 @@ fun bodyweightReps(addedKg: Double, reps: Int): Double {
  * The number tracked for PRs for one set, by exercise type: what you did, not what you might have
  * done, so RPE plays no part here (see [Strength.perSession] for trends, where it does).
  */
-fun setScore(type: String, s: WorkoutSet): Double = when (type) {
+fun setScore(type: String, s: WorkoutSet, bodyKg: Double): Double = when (type) {
     ExerciseType.TIMED -> (s.seconds ?: 0).toDouble()
     ExerciseType.LOAD_DISTANCE -> (s.weightKg ?: 0.0) * (s.distanceM ?: 0.0)
     ExerciseType.FLOORS -> (s.reps ?: 0).toDouble()
-    ExerciseType.BODYWEIGHT -> bodyweightReps(s.weightKg ?: 0.0, s.reps ?: 0)
+    ExerciseType.BODYWEIGHT -> bodyweightReps(s.weightKg ?: 0.0, s.reps ?: 0, bodyKg)
     else -> Strength.e1rm(s.weightKg ?: 0.0, s.reps ?: 0)
 }
 

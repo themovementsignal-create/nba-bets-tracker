@@ -66,7 +66,7 @@ import kotlinx.coroutines.withContext
 
 data class PrLine(val label: String, val value: String, val date: Long)
 
-fun personalRecords(type: String, history: List<SetWithTime>): List<PrLine> {
+fun personalRecords(type: String, history: List<SetWithTime>, bodyKg: Double): List<PrLine> {
     val working = history.filter { !it.set.isWarmup }
     if (working.isEmpty()) return emptyList()
     val out = mutableListOf<PrLine>()
@@ -92,9 +92,9 @@ fun personalRecords(type: String, history: List<SetWithTime>): List<PrLine> {
         }
         else -> {
             if (type == ExerciseType.BODYWEIGHT) {
-                best("Best set", { setScore(type, it) }) { describeSet(type, it.set) }
+                best("Best set", { setScore(type, it, bodyKg) }) { describeSet(type, it.set) }
             } else {
-                best("Estimated 1RM", { setScore(type, it) }) { "${Calc.fmt(halfKg(setScore(type, it.set)))} kg (${describeSet(type, it.set)})" }
+                best("Estimated 1RM", { setScore(type, it, bodyKg) }) { "${Calc.fmt(halfKg(setScore(type, it.set, bodyKg)))} kg (${describeSet(type, it.set)})" }
                 // Only from sets you rated: counts the reps left in the tank too.
                 best("Effort-adjusted 1RM", { if (it.rpe != null) Strength.e1rm(it.weightKg ?: 0.0, it.reps ?: 0, it.rpe) else null }) {
                     "${Calc.fmt(halfKg(Strength.e1rm(it.set.weightKg ?: 0.0, it.set.reps ?: 0, it.set.rpe)))} kg " +
@@ -135,6 +135,7 @@ fun HistoryScreen(nav: Nav) {
 
 @Composable
 private fun WorkoutList(nav: Nav) {
+    val bodyKg = LocalBodyKg.current
     val dao = Graph.dao
     val summaries by dao.workoutSummaries().collectAsState(initial = emptyList())
     val allSets by dao.allCompletedSets().collectAsState(initial = emptyList())
@@ -167,7 +168,7 @@ private fun WorkoutList(nav: Nav) {
                         val ex = exercises[g.first().set.exerciseId]
                         val type = ex?.type ?: ExerciseType.WEIGHT_REPS
                         val working = g.filter { !it.set.isWarmup }.ifEmpty { g }
-                        val best = working.maxByOrNull { setScore(type, it.set) }
+                        val best = working.maxByOrNull { setScore(type, it.set, bodyKg) }
                         Row {
                             Text("${working.size} × ${ex?.name ?: "…"}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (best != null) Text(describeSet(type, best.set), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -182,6 +183,7 @@ private fun WorkoutList(nav: Nav) {
 
 @Composable
 fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
+    val bodyKg = LocalBodyKg.current
     val dao = Graph.dao
     val scope = rememberCoroutineScope()
     val workout by dao.workoutFlow(workoutId).collectAsState(initial = null)
@@ -190,13 +192,13 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
     var exercises by remember { mutableStateOf<Map<Long, Exercise>>(emptyMap()) }
     var bestBefore by remember { mutableStateOf<Map<Long, Double>>(emptyMap()) }
     var confirmDelete by remember { mutableStateOf(false) }
-    LaunchedEffect(sets, workout) {
+    LaunchedEffect(sets, workout, bodyKg) {
         val w = workout ?: return@LaunchedEffect
         exercises = dao.allExercises().associateBy { it.id }
         bestBefore = sets.map { it.exerciseId }.distinct().associateWith { exId ->
             val type = exercises[exId]?.type ?: ExerciseType.WEIGHT_REPS
             dao.history(exId, workoutId).filter { it.startedAt < w.startedAt && !it.set.isWarmup }
-                .maxOfOrNull { setScore(type, it.set) } ?: -1.0
+                .maxOfOrNull { setScore(type, it.set, bodyKg) } ?: -1.0
         }
     }
     Scaffold(topBar = {
@@ -217,7 +219,7 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                 val prs = done.filter { !it.isWarmup }.groupBy { it.exerciseId }.mapNotNull { (exId, g) ->
                     val type = exercises[exId]?.type ?: ExerciseType.WEIGHT_REPS
                     val bar = bestBefore[exId] ?: -1.0
-                    val best = g.maxOf { setScore(type, it) }
+                    val best = g.maxOf { setScore(type, it, bodyKg) }
                     if (bar > 0 && best > bar) Triple(exId, bar, best) else null
                 }
                 // Same session last time, to say honestly whether today moved.
@@ -285,10 +287,10 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                 val ex = exercises[group.first().exerciseId]
                 val type = ex?.type ?: ExerciseType.WEIGHT_REPS
                 val prBar = ex?.let { bestBefore[it.id] } ?: -1.0
-                val bestHere = group.filter { !it.isWarmup }.maxByOrNull { setScore(type, it) }
+                val bestHere = group.filter { !it.isWarmup }.maxByOrNull { setScore(type, it, bodyKg) }
                 SectionCard(ex?.name ?: "…", onClick = ex?.let { { nav.go(Screen.ExerciseDetail(it.id)) } }) {
                     group.sortedBy { it.setIndex }.forEachIndexed { i, s ->
-                        val isPr = s == bestHere && prBar > 0 && setScore(type, s) > prBar
+                        val isPr = s == bestHere && prBar > 0 && setScore(type, s, bodyKg) > prBar
                         Row {
                             Text("${if (s.isWarmup) "W" else (i + 1).toString()}  ", fontWeight = FontWeight.Bold)
                             Text(describeSet(type, s), Modifier.weight(1f))
@@ -347,6 +349,7 @@ private fun ExerciseList(nav: Nav, showTitle: Boolean) {
 
 @Composable
 fun ExerciseDetailScreen(exerciseId: Long, nav: Nav) {
+    val bodyKg = LocalBodyKg.current
     val dao = Graph.dao
     val exercise by dao.exerciseFlow(exerciseId).collectAsState(initial = null)
     val history by dao.historyFlow(exerciseId).collectAsState(initial = emptyList())
@@ -360,7 +363,7 @@ fun ExerciseDetailScreen(exerciseId: Long, nav: Nav) {
         val type = ex.type
         val bySession = history.groupBy { it.set.workoutId }
         val points = bySession.values.mapNotNull { sets ->
-            val best = sets.filter { !it.set.isWarmup }.maxOfOrNull { setScore(type, it.set) } ?: return@mapNotNull null
+            val best = sets.filter { !it.set.isWarmup }.maxOfOrNull { setScore(type, it.set, bodyKg) } ?: return@mapNotNull null
             if (best <= 0) null else (sets.first().startedAt.toLocalDate().toEpochDay().toFloat() to best.toFloat())
         }
         LazyColumn(
@@ -370,7 +373,7 @@ fun ExerciseDetailScreen(exerciseId: Long, nav: Nav) {
         ) {
             item {
                 SectionCard("Personal records") {
-                    val prs = personalRecords(type, history)
+                    val prs = personalRecords(type, history, bodyKg)
                     if (prs.isEmpty()) Muted("No completed sets yet.")
                     prs.forEachIndexed { i, pr ->
                         // Stacked, so long labels and values never squeeze each other.

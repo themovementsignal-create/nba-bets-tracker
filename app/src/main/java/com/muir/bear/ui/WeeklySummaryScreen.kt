@@ -46,6 +46,7 @@ private data class Section(val title: String, val lines: List<String>)
 
 @Composable
 fun WeeklySummaryScreen(nav: Nav) {
+    val bodyKg = LocalBodyKg.current
     val context = LocalContext.current
     val dao = Graph.dao
     val summaries by dao.workoutSummaries().collectAsState(initial = emptyList())
@@ -101,8 +102,8 @@ fun WeeklySummaryScreen(nav: Nav) {
         }
         fun dayOf(s: WorkoutSet) = workouts.getValue(s.workoutId).startedAt.toLocalDate().toEpochDay()
         val lifts = working.filter { inWeek(dayOf(it)) }.groupBy { it.exerciseId }.mapNotNull { (id, ws) ->
-            val best = ws.maxOf { setScore(ExerciseType.WEIGHT_REPS, it) }
-            val before = working.filter { it.exerciseId == id && dayOf(it) < from }.maxOfOrNull { setScore(ExerciseType.WEIGHT_REPS, it) }
+            val best = ws.maxOf { setScore(ExerciseType.WEIGHT_REPS, it, bodyKg) }
+            val before = working.filter { it.exerciseId == id && dayOf(it) < from }.maxOfOrNull { setScore(ExerciseType.WEIGHT_REPS, it, bodyKg) }
             val name = exercises[id]?.name ?: return@mapNotNull null
             when {
                 before == null -> "$name: first time, est. 1RM ${(best * 2).roundToInt() / 2.0} kg"

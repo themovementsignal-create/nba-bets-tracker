@@ -115,6 +115,7 @@ internal fun SetRow(
     /** The sets still to do after this one in the exercise (a timed set's intervals run on into them). */
     followers: List<WorkoutSet> = emptyList(),
 ) {
+    val bodyKg = LocalBodyKg.current
     val dao = Graph.dao
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -193,7 +194,7 @@ internal fun SetRow(
         scope.launch { dao.updateSet(set.copy(rpe = v)) }
     }
     val done = set.completed
-    val isPr = done && !set.isWarmup && prBest > 0 && setScore(type, set) > prBest
+    val isPr = done && !set.isWarmup && prBest > 0 && setScore(type, set, bodyKg) > prBest
     // Ticking fills the row with bronze from left to right; a new best gets one soft shimmer.
     val fill = remember(set.id) { Animatable(if (done) 1f else 0f) }
     LaunchedEffect(done) { if (done) fill.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) else fill.snapTo(0f) }
@@ -264,7 +265,7 @@ internal fun SetRow(
             )
         } else {
             // Beat last time's set: a small bronze ▲.
-            val beat = done && prev != null && !set.isWarmup && setScore(type, set) > setScore(type, prev) + 1e-9
+            val beat = done && prev != null && !set.isWarmup && setScore(type, set, bodyKg) > setScore(type, prev, bodyKg) + 1e-9
             Row(Modifier.weight(1f).then(copyPrev).padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Last time's set, else the short target ("8-10/side"; the load is in the kg box and the header).
                 val shortTarget = set.target.substringBefore(" · ").trim()
@@ -301,7 +302,7 @@ internal fun SetRow(
     // A new best on a lifted set: say what moved, in one line.
     if (isPr && type == ExerciseType.WEIGHT_REPS) {
         Text(
-            "est. 1RM ${Calc.fmt(halfKg(prBest))} → ${Calc.fmt(halfKg(setScore(type, set)))} kg",
+            "est. 1RM ${Calc.fmt(halfKg(prBest))} → ${Calc.fmt(halfKg(setScore(type, set, bodyKg)))} kg",
             Modifier.padding(start = SetCol + 4.dp, bottom = 2.dp),
             style = MaterialTheme.typography.bodySmall,
             color = primary,

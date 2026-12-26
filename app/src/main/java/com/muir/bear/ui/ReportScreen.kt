@@ -2,6 +2,7 @@
 
 package com.muir.bear.ui
 
+import com.muir.bear.domain.bodyKg
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.TextButton
@@ -234,8 +235,9 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
     // Lifts rated in every session of the period are compared with the reps left counted; the rest on reps alone.
     val rated = setsByWorkout.values.flatten().filter { !it.isWarmup && exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
         .groupBy { it.exerciseId }.filterValues { l -> l.groupBy { it.workoutId }.values.all { s -> s.any { it.rpe != null } } }.keys
+    val bodyKg = bodyKg(dao.allBodyweights().asReversed().map { it.kg })
     fun score(e: Exercise, s: WorkoutSet) =
-        if (e.id in rated) Strength.e1rm(s.weightKg ?: 0.0, s.reps ?: 0, s.rpe) else setScore(e.type, s)
+        if (e.id in rated) Strength.e1rm(s.weightKg ?: 0.0, s.reps ?: 0, s.rpe) else setScore(e.type, s, bodyKg)
     val sessions = workouts.sortedBy { it.startedAt }.map { w ->
         val done = setsByWorkout[w.id].orEmpty().sortedWith(compareBy({ it.exerciseOrder }, { it.setIndex }))
             .groupBy { it.exerciseOrder to it.exerciseId }

@@ -85,22 +85,33 @@ object Insights {
         return day.form / day.fitness
     }
 
-    /** Below this, recent load is well past what you're used to. */
-    const val HEAVY = -0.3
-    const val FRESH = 0.15
+    enum class Form { HEAVY, HARD, BALANCED, FRESH }
 
-    /** Plain-language reading of form relative to fitness (thresholds as ratios, so they scale). */
-    fun formLabel(days: List<LoadDay>): String {
-        val r = formRatio(days)
-        if (r == null) {
-            val left = BASELINE_DAYS - days.size
-            return if (left > 0) "Building a baseline: about $left more ${if (left == 1) "day" else "days"}" else "Building a baseline"
-        }
+    /**
+     * How you carry your load, or null until there's enough history. The first three compare fatigue
+     * with fitness. Heavy also asks for more fatigue than your own weeks usually reach: someone
+     * training once a week is far above their average the day after, every week, and that's normal.
+     */
+    fun form(days: List<LoadDay>): Form? {
+        val r = formRatio(days) ?: return null
+        // The month before this last week. The first two weeks are left out, while the average settles.
+        val usualPeak = days.drop(14).dropLast(7).takeLast(28).maxOfOrNull { it.fatigue }
         return when {
-            r < HEAVY -> "Heavy fatigue: a lighter few days would help"
-            r < -0.1 -> "Training hard: fatigue above fitness"
-            r <= FRESH -> "Balanced"
-            else -> "Fresh: fatigue has cleared"
+            r < -0.3 && (usualPeak == null || days.last().fatigue > usualPeak * 1.1) -> Form.HEAVY
+            r < -0.1 -> Form.HARD
+            r <= 0.15 -> Form.BALANCED
+            else -> Form.FRESH
+        }
+    }
+
+    /** Plain-language reading of [form]. */
+    fun formLabel(days: List<LoadDay>): String = when (form(days)) {
+        Form.HEAVY -> "Heavy fatigue: a lighter few days would help"
+        Form.HARD -> "Training hard: fatigue above fitness"
+        Form.BALANCED -> "Balanced"
+        Form.FRESH -> "Fresh: fatigue has cleared"
+        null -> (BASELINE_DAYS - days.size).let { left ->
+            if (left > 0) "Building a baseline: about $left more ${if (left == 1) "day" else "days"}" else "Building a baseline"
         }
     }
 

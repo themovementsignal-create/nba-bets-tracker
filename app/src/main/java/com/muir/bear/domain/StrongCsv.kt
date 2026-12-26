@@ -88,6 +88,10 @@ object StrongCsv {
         val durationInSeconds = header.getOrNull(cDuration).orEmpty().contains("sec")
         val distanceHeader = header.getOrNull(cDistance).orEmpty()
 
+        if (cWeight >= 0 && cWeightUnit < 0 && !weightHeader.contains("lb") && !weightHeader.contains("kg")) {
+            problems += "The file doesn't say kg or lb, so weights were read as kg."
+        }
+
         val rows = mutableListOf<Row>()
         var skipped = 0
         for ((lineIndex, rec) in records.drop(1).withIndex()) {

@@ -80,12 +80,12 @@ Methods from published exercise science, built into the app (no copied code). Ho
 - [x] Estimated 1RM that counts reps left in the tank (one Epley formula everywhere; it replaced the RTS table, which disagreed with it) and a suggested load for a target RPE
 - [x] Hard sets per muscle per week
 - [x] Fitness and fatigue (Banister model) from session RPE × minutes, as the main training-load view
-- [ ] Fatigue is fair from the first weeks, read at the start of the day; a forgotten Finish ends at the last set; an unrated session gets the usual rating
+- [ ] Fatigue is fair from the first weeks, read at the start of the day; "heavy" means more than your own weeks usually reach, however often you train; a forgotten Finish ends at the last set; an unrated session gets the usual rating
 - [x] Sleep debt (a balance over the week: long nights pay back short ones) and regularity
 - [ ] Muscles read from the movement in the name, so custom exercises count too; the ones that can't be placed are listed on Insights
 - [x] Strength trends with gentle plateau flags
 - [x] Daily readiness on Today, built from sleep vs your baseline, check-in, fatigue and niggles (and HRV when available), always showing its reasons
-- [ ] HRV judged by the week: 7-day average against your own normal range (60 days, ± half a standard deviation), never one morning
+- [ ] HRV judged by the week: 7-day average against your own normal range (60 days, ± half a standard deviation, wider with few mornings, around whatever time you usually measure), never one morning
 - [x] Morning HRV and resting heart rate with the phone camera (fingertip, 1 min of clean signal, exposure locked, pauses if your finger slips, live pulse and buzzes, quality-checked)
 - [x] Weekly summary
 - [x] Soft "bento" look across the app: rounded cards with a faint glow, big light numbers; Today as a grid of tiles (readiness gauge, sleep, steps, HRV) that count up and draw in once when it opens

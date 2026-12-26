@@ -102,14 +102,16 @@ object Ppg {
             for (i in 1 until beats.size) iv += Interval(beats[i], (beats[i] - beats[i - 1]) * 1000, seg)
         }
         if (iv.isEmpty()) return null
-        // Plausible and within 20% of the local median (neighbours from the same stretch only).
-        val valid = BooleanArray(iv.size) { i ->
-            val x = iv[i].rr
-            if (x < 300 || x > 2000) return@BooleanArray false
+        // How far each interval is from the local median, as a share of it (neighbours from the same stretch only).
+        val off = iv.indices.map { i ->
             val window = (max(0, i - 3)..minOf(iv.size - 1, i + 3)).filter { iv[it].segment == iv[i].segment }.map { iv[it].rr }.sorted()
             val med = window[window.size / 2]
-            abs(x - med) <= 0.2 * med
+            abs(iv[i].rr - med) / med
         }
+        // Within 20% is a real beat; more when this heart swings that much with every breath (high HRV).
+        // A missed beat is 100% off and a doubled one 50%, so those are always caught.
+        val limit = (3 * off.sorted()[off.size / 2]).coerceIn(0.2, 0.35)
+        val valid = BooleanArray(iv.size) { i -> iv[i].rr in 300.0..2000.0 && off[i] <= limit }
         val whole = summarize(iv, valid, iv.indices)
         if (whole != null && whole.quality != Quality.POOR) return whole
         // Rescue: slide a window along in 5 s steps and keep the cleanest stretch.

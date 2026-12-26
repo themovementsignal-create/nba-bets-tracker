@@ -168,7 +168,7 @@ fun HomeScreen(nav: Nav) {
                 debtHours = Insights.sleepStats(nights, sleepNeed, today())?.debtHours,
                 energy = todaysCheckIn?.energy,
                 soreness = todaysCheckIn?.soreness,
-                formRatio = Insights.formRatio(loadDays),
+                form = Insights.form(loadDays),
                 hrv = HrvTrend.status(hrv.map { it.forTrend() }, today()),
                 niggles = niggles.filter { it.at >= System.currentTimeMillis() - 7 * 86_400_000L }
                     .sortedByDescending { it.at }.distinctBy { it.region + it.side }

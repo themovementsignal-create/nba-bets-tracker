@@ -14,17 +14,17 @@ class SetMathTest {
         WorkoutSet(workoutId = 1, exerciseId = 1, exerciseOrder = 0, setIndex = 0, weightKg = kg, reps = reps, seconds = sec, distanceM = m, kind = kind)
 
     @Test fun scoresByType() {
-        assertEquals(116.67, Calc.round2(setScore(ExerciseType.WEIGHT_REPS, set(100.0, 5))), 1e-9)
-        assertEquals(100.0, setScore(ExerciseType.WEIGHT_REPS, set(100.0, 1)), 1e-9)
-        assertEquals("RPE is for trends, not PRs", 116.67, Calc.round2(setScore(ExerciseType.WEIGHT_REPS, set(100.0, 5).copy(rpe = 7.0))), 1e-9)
-        assertEquals(12.0, setScore(ExerciseType.BODYWEIGHT, set(0.0, 12)), 1e-9) // no load: reps
-        assertEquals(45.0, setScore(ExerciseType.TIMED, set(sec = 45)), 1e-9)
-        assertEquals(1600.0, setScore(ExerciseType.LOAD_DISTANCE, set(80.0, m = 20.0)), 1e-9)
-        assertEquals(0.0, setScore(ExerciseType.WEIGHT_REPS, set()), 1e-9) // empty set never counts
+        assertEquals(116.67, Calc.round2(setScore(ExerciseType.WEIGHT_REPS, set(100.0, 5), 80.0)), 1e-9)
+        assertEquals(100.0, setScore(ExerciseType.WEIGHT_REPS, set(100.0, 1), 80.0), 1e-9)
+        assertEquals("RPE is for trends, not PRs", 116.67, Calc.round2(setScore(ExerciseType.WEIGHT_REPS, set(100.0, 5).copy(rpe = 7.0), 80.0)), 1e-9)
+        assertEquals(12.0, setScore(ExerciseType.BODYWEIGHT, set(0.0, 12), 80.0), 1e-9) // no load: reps
+        assertEquals(45.0, setScore(ExerciseType.TIMED, set(sec = 45), 80.0), 1e-9)
+        assertEquals(1600.0, setScore(ExerciseType.LOAD_DISTANCE, set(80.0, m = 20.0), 80.0), 1e-9)
+        assertEquals(0.0, setScore(ExerciseType.WEIGHT_REPS, set(), 80.0), 1e-9) // empty set never counts
     }
 
     @Test fun bodyweightSetsShareOneScale() {
-        fun s(kg: Double, reps: Int) = setScore(ExerciseType.BODYWEIGHT, set(kg, reps))
+        fun s(kg: Double, reps: Int) = setScore(ExerciseType.BODYWEIGHT, set(kg, reps), 80.0)
         // Easiest to hardest: more help, less help, plain, loaded.
         val order = listOf(s(-40.0, 5), s(-35.0, 5), s(-35.0, 6), s(-10.0, 6), s(0.0, 5), s(10.0, 5), s(0.0, 12), s(20.0, 8))
         assertEquals(order.sorted(), order)
@@ -57,6 +57,15 @@ class SetMathTest {
     @Test fun warmupFlag() {
         assertTrue(set(kind = SetKind.WARMUP).isWarmup)
         assertFalse(set(kind = SetKind.DROP).isWarmup)
+    }
+
+    @Test fun loadIsJudgedAgainstYourOwnBodyweight() {
+        // +10 kg is a fifth of a 50 kg person and a tenth of a 100 kg one. By hand: (60 × 35/30) / 50 = 1.4 → 12 reps.
+        assertEquals(12.0, bodyweightReps(10.0, 5, bodyKg = 50.0), 1e-9)
+        assertEquals(8.5, bodyweightReps(10.0, 5, bodyKg = 100.0), 1e-9)
+        assertEquals("plain reps don't depend on it", bodyweightReps(0.0, 9, 50.0), bodyweightReps(0.0, 9, 100.0), 1e-9)
+        assertEquals("not weighed in yet", 80.0, bodyKg(emptyList()), 1e-9)
+        assertEquals("one odd weigh-in changes nothing", 61.0, bodyKg(listOf(16.1, 61.0, 61.2, 60.8, 61.1)), 1e-9)
     }
 
     @Test fun unweightedLiftsAreBodyweightOnes() {
