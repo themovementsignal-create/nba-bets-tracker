@@ -13,6 +13,7 @@ import com.muir.bear.data.Venue
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
+import com.muir.bear.domain.ExerciseNames
 
 /** Database actions shared by several screens. All are suspend and run off the main thread via Room. */
 object Actions {
@@ -64,7 +65,8 @@ object Actions {
      */
     suspend fun quickExercise(name: String, type: String, restSeconds: Int): Exercise {
         val trimmed = name.trim().replace(Regex("\\s+"), " ")
-        dao.exerciseByName(trimmed)?.let { e ->
+        // "DB Row" is the "Dumbbell Row" you already have: a second one would split its history.
+        ExerciseNames.Index(dao.allExercises()).find(trimmed)?.let { e ->
             return if (e.archived) e.copy(archived = false).also { dao.updateExercise(it) } else e
         }
         val guess = com.muir.bear.data.MuscleData.lookup(trimmed)

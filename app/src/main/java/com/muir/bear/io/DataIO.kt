@@ -16,6 +16,7 @@ import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Backups
+import com.muir.bear.domain.ExerciseNames
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.StrongCsv
 import com.muir.bear.domain.TemplateImport
@@ -224,6 +225,9 @@ object DataIO {
     /** The copy taken just before a restore replaces everything. Throws if it can't be made. */
     fun backupBeforeRestore(context: Context) = writeBackup(context, "${Backups.BEFORE_RESTORE}${System.currentTimeMillis()}")
 
+    /** The copy taken just before exercises are joined or corrected. Throws if it can't be made. */
+    fun backupBeforeTidy(context: Context) = writeBackup(context, "${Backups.BEFORE_TIDY}${System.currentTimeMillis()}")
+
     /** Backups on this phone, newest first. */
     fun autoBackups(context: Context): List<File> =
         backupDir(context).listFiles().orEmpty().filter { !it.name.endsWith(".part") }.sortedByDescending { it.lastModified() }
@@ -240,8 +244,6 @@ object DataIO {
         val skippedRows: Int,
         val problems: List<String>,
     )
-
-    private fun key(name: String) = name.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
 
     /** Candidate names for matching Strong's "Deadlift (Trap bar)" style to "Trap Bar Deadlift". */
     private fun candidates(name: String): List<String> {
@@ -276,16 +278,16 @@ object DataIO {
         var duplicates = 0
         val created = mutableListOf<String>()
         Graph.db.withTransaction {
-            val byKey = dao.allExercises().associateBy { key(it.name) }.toMutableMap()
+            val library = ExerciseNames.Index(dao.allExercises())
             val allRowsByExercise = parsed.workouts.flatMap { it.rows }.groupBy { it.exercise }
 
             suspend fun exerciseFor(name: String): Exercise {
-                for (c in candidates(name)) byKey[key(c)]?.let { return it }
+                for (c in candidates(name)) library.find(c)?.let { return it }
                 val type = inferType(name, allRowsByExercise[name].orEmpty())
                 val e = Exercise(name = name.trim(), type = type, isCustom = true)
                 val id = dao.insertExercise(e)
                 val saved = e.copy(id = id)
-                byKey[key(name)] = saved
+                library.add(saved)
                 created += name.trim()
                 return saved
             }
@@ -353,12 +355,7 @@ object DataIO {
 
     data class TemplateImportResult(val templates: List<String>, val newExercises: List<String>, val problems: List<String>)
 
-    private suspend fun findExercise(name: String, byKey: Map<String, Exercise>): Exercise? {
-        for (c in candidates(name) + listOf(name.trim().removeSuffix("s"), name.trim().removeSuffix("es"))) {
-            byKey[key(c)]?.let { return it }
-        }
-        return null
-    }
+    private fun findExercise(name: String, library: ExerciseNames.Index): Exercise? = candidates(name).firstNotNullOfOrNull(library::find)
 
     /** The type a new exercise gets: from the file, else guessed from its target and name. */
     private fun newType(item: TemplateImport.Item): String {
@@ -386,11 +383,11 @@ object DataIO {
     suspend fun previewTemplates(text: String): TemplatePreview {
         val parsed = TemplateImport.parse(text)
         val dao = Graph.dao
-        val byKey = dao.allExercises().associateBy { key(it.name) }
+        val library = ExerciseNames.Index(dao.allExercises())
         val names = uniqueNames(parsed.templates.map { it.name }, dao.allTemplates().map { it.name })
         val templates = parsed.templates.mapIndexed { i, plan ->
             PreviewTemplate(plan.name, names[i], plan.notes, plan.items.map { item ->
-                val ex = findExercise(item.exercise, byKey)
+                val ex = findExercise(item.exercise, library)
                 PreviewItem(
                     item.exercise.trim(), ex?.name, ex?.type ?: newType(item), item.sets, item.target,
                     restSeconds = ex?.restSeconds ?: item.restSeconds ?: 120,
@@ -400,7 +397,7 @@ object DataIO {
                 )
             })
         }
-        val unknown = templates.flatMap { it.items }.filter { it.matched == null }.map { it.name }.distinctBy { key(it) }
+        val unknown = templates.flatMap { it.items }.filter { it.matched == null }.map { it.name }.distinctBy(ExerciseNames::key)
         return TemplatePreview(templates, unknown, parsed.problems)
     }
 
@@ -417,7 +414,7 @@ object DataIO {
         val added = mutableListOf<String>()
         val created = mutableListOf<String>()
         Graph.db.withTransaction {
-            val byKey = dao.allExercises().associateBy { key(it.name) }.toMutableMap()
+            val library = ExerciseNames.Index(dao.allExercises())
             val existing = dao.allTemplates()
             val unique = uniqueNames(parsed.templates.map { it.name }, existing.map { it.name })
             var order = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
@@ -425,10 +422,10 @@ object DataIO {
                 val name = unique[pi]
                 val tid = dao.insertTemplate(Template(name = name, kind = TemplateKind.STRENGTH, sortOrder = order++, notes = plan.notes))
                 plan.items.forEachIndexed { pos, item ->
-                    val ex = findExercise(item.exercise, byKey) ?: run {
+                    val ex = findExercise(item.exercise, library) ?: run {
                         val e = Exercise(name = item.exercise.trim(), type = newType(item), isCustom = true, restSeconds = item.restSeconds ?: 120, notes = item.notes)
                         val saved = e.copy(id = dao.insertExercise(e))
-                        byKey[key(saved.name)] = saved
+                        library.add(saved)
                         created += saved.name
                         saved
                     }

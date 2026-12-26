@@ -10,6 +10,7 @@ object Backups {
     const val KEEP_DAILY = 3
     const val DAILY = "auto-"
     const val BEFORE_RESTORE = "before-restore-"
+    const val BEFORE_TIDY = "before-tidy-"
 
     fun compress(text: String): ByteArray =
         ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(text.toByteArray(Charsets.UTF_8)) } }.toByteArray()
@@ -22,10 +23,11 @@ object Backups {
 
     /**
      * Which of [files] (name to last-changed time) can go: all but the newest [KEEP_DAILY] daily
-     * copies and the newest safety copy from before a restore. Anything else is left alone.
+     * copies and the newest safety copy from before a restore, and from before exercises were joined
+     * or corrected. Anything else is left alone.
      */
     fun toDelete(files: List<Pair<String, Long>>): List<String> {
         fun old(prefix: String, keep: Int) = files.filter { it.first.startsWith(prefix) }.sortedByDescending { it.second }.drop(keep)
-        return (old(DAILY, KEEP_DAILY) + old(BEFORE_RESTORE, 1)).map { it.first }
+        return (old(DAILY, KEEP_DAILY) + old(BEFORE_RESTORE, 1) + old(BEFORE_TIDY, 1)).map { it.first }
     }
 }

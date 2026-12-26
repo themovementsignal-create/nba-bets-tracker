@@ -51,6 +51,10 @@ class SetMathTest {
         assertEquals("-20 × 8", describeSet(ExerciseType.BODYWEIGHT, set(-20.0, 8)))
         assertEquals("15s", describeSet(ExerciseType.TIMED, set(sec = 15)))
         assertEquals("80 kg × 20 m", describeSet(ExerciseType.LOAD_DISTANCE, set(80.0, m = 20.0)))
+        assertEquals("20 m", describeSet(ExerciseType.LOAD_DISTANCE, set(m = 20.0)))
+        // Imported with reps only: that's what was done, not "0 m" or "0s".
+        assertEquals("120 kg × 1 rep", describeSet(ExerciseType.LOAD_DISTANCE, set(120.0, 1)))
+        assertEquals("8 reps @ 40 kg", describeSet(ExerciseType.TIMED, set(40.0, 8)))
         assertEquals("10 min · 60 floors", describeSet(ExerciseType.FLOORS, set(reps = 60, sec = 600)))
     }
 

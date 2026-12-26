@@ -67,6 +67,7 @@ import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
+import com.muir.bear.domain.Rounds
 import kotlin.math.roundToInt
 import com.muir.bear.timer.RestTimer
 import kotlinx.coroutines.launch
@@ -111,7 +112,6 @@ internal fun SetRow(
     prBest: Double,
     isNext: Boolean = false,
     restAfter: Boolean = true,
-    onTicked: (WorkoutSet) -> Unit = {},
     /** The sets still to do after this one in the exercise (a timed set's intervals run on into them). */
     followers: List<WorkoutSet> = emptyList(),
 ) {
@@ -157,8 +157,8 @@ internal fun SetRow(
 
     fun toggle() {
         val running = RestTimer.state.value
-        if (!set.completed && running?.work == true && running.setId == set.id) {
-            // Tapped during the "on" countdown: done early, straight to rest.
+        if (!set.completed && running?.midSet == true && running.setId == set.id) {
+            // Tapped during the "on" countdown: done early, straight to what's next (the other side, or rest).
             RestTimer.skip(context)
             return
         }
@@ -172,18 +172,19 @@ internal fun SetRow(
             // Timed set (bike sprint, run, hold): count the seconds down first; when they run out the
             // set is ticked and the rest starts by itself, then the next set, and so on.
             val workSecs = Calc.parseNumber(second)?.toInt() ?: 0
-            if (type == ExerciseType.TIMED && restAfter && workSecs > 0) {
+            // Mid-superset it's the same, without the rest: that comes after the round.
+            if (type == ExerciseType.TIMED && workSecs > 0) {
                 scope.launch { dao.updateSet(build(false, weight, second)) }
                 thunk(context)
                 val upNext = followers.map { f -> f.id to (f.seconds ?: targetPlaceholder(f.target).toDoubleOrNull()?.toInt() ?: workSecs) }
                     .filter { it.second > 0 }
-                RestTimer.startWork(context, workSecs, set.id, exercise.restSeconds, upNext)
+                RestTimer.startWork(context, workSecs, set.id, if (restAfter) exercise.restSeconds else 0, upNext, Rounds.perSide(set.target))
                 return
             }
             scope.launch { dao.updateSet(build(true, weight, second).copy(completedAt = System.currentTimeMillis())) }
             thunk(context)
             // Mid-superset: straight on to the partner exercise; the rest comes after the round.
-            if (restAfter) RestTimer.start(context, exercise.restSeconds, set.id) else onTicked(set)
+            if (restAfter) RestTimer.start(context, exercise.restSeconds, set.id)
         }
     }
 

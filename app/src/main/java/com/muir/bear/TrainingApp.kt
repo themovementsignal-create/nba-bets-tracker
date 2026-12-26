@@ -71,6 +71,7 @@ class TrainingApp : Application() {
             seedFuel(Graph.db)
             WakeAlarm.sync(this@TrainingApp)
             MuscleData.correctOnce()
+            com.muir.bear.data.ExerciseTidy.tidyOnce { DataIO.backupBeforeTidy(this@TrainingApp) }
             MuscleData.fillMissing()
             // Give Android a moment to restart an interrupted tracker before tidying up old nights.
             kotlinx.coroutines.delay(5_000)

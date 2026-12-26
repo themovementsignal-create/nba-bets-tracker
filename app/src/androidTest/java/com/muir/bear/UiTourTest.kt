@@ -30,6 +30,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import com.muir.bear.data.Exercise
+import com.muir.bear.data.ExerciseType
+import com.muir.bear.data.Workout
+import com.muir.bear.data.WorkoutSet
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -134,6 +141,50 @@ class UiTourTest {
         shot(screenName)
         then()
         back()
+    }
+
+    /** An each-side hold and a hang back to back: both sides count, then the partner's turn, then the rest. */
+    private fun holdsInASuperset() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val timer = com.muir.bear.timer.RestTimer
+        val dao = Graph.dao
+        val wid = runBlocking {
+            val side = dao.insertExercise(Exercise(name = "Tour Side Plank", type = ExerciseType.TIMED, restSeconds = 60))
+            val hang = dao.insertExercise(Exercise(name = "Tour Hang", type = ExerciseType.TIMED, restSeconds = 60))
+            dao.insertWorkout(Workout(name = "Holds", startedAt = System.currentTimeMillis())).also { w ->
+                for (i in 0..1) {
+                    dao.insertSet(WorkoutSet(workoutId = w, exerciseId = side, exerciseOrder = 0, setIndex = i, target = "20s/side", superset = "A"))
+                    dao.insertSet(WorkoutSet(workoutId = w, exerciseId = hang, exerciseOrder = 1, setIndex = i, target = "30s", superset = "A"))
+                }
+            }
+        }
+        tab("Train")
+        tap("Holds")
+        waitFor("Tour Side Plank")
+        compose.onAllNodesWithText("✓")[0].performClick()
+        waitFor("SIDE 1 OF 2")
+        shot("workout-hold-side-1")
+        timer.skip(context)
+        waitFor("SWITCH SIDES")
+        shot("workout-hold-switch")
+        timer.skip(context)
+        waitFor("SIDE 2 OF 2")
+        assertTrue("not ticked until both sides are done", runBlocking { dao.sets(wid).none { it.completed } })
+        timer.skip(context)
+        // Mid-superset: ticked, with no rest until the partner has had its turn.
+        compose.waitUntil(10_000) { runBlocking { dao.sets(wid).count { it.completed } } == 1 }
+        assertNull(timer.state.value)
+        shot("workout-hold-partner-next")
+        compose.onAllNodesWithText("✓")[2].performClick()
+        waitFor("WORK")
+        timer.skip(context)
+        waitFor("REST")
+        waitFor("Next: Tour Side Plank · set 2")
+        assertTrue("the round starts again by hand", timer.state.value!!.upNext.isEmpty())
+        shot("workout-hold-round-rest")
+        timer.stop(context)
+        back()
+        runBlocking { com.muir.bear.ui.Actions.deleteWorkout(wid) }
     }
 
     @Test
@@ -244,6 +295,7 @@ class UiTourTest {
         tab("History")
         waitFor("Best set")
         shot("history-two-workouts")
+        holdsInASuperset()
 
         // ---- Logs ----
         openFromMore("Morning check-in", "checkin") {

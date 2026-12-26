@@ -97,11 +97,11 @@ Methods from published exercise science, built into the app (no copied code). Ho
 - [ ] Good news is a mark, not words: a small arrow when a set beats last time, a small trophy for a record. No "New best" labels
 - [ ] Colours: green, amber and red only for how the body is doing; bronze for everything else
 - [ ] The rest and work clock has its own place at the bottom and never moves the sets; tap it for a full-screen ring. "How hard?" sits with it
-- [ ] Timed sets count down in supersets too, and "/side" holds count left, switch, right
+- [ ] Timed sets count down in supersets too, and "/side" holds count side 1, ten seconds to switch, side 2
 - [ ] Tap a number for a small card (how it's going, the last 12 weeks, a way through to the full report where there is one) instead of opening a page
 - [ ] Keep today's fine look: thin numerals, outlined pills, soft bronze glow, small effort circles; tap areas at least 48 dp whatever the drawn size. Motion only when something happened, 160 to 450 ms, off when the phone asks for less motion
 - [ ] Sets logged as reps on a timed or distance exercise (old imports) show their reps, not "0 s" or "0 m"
-- [ ] Join two exercises that are the same thing under two names, keeping every set
+- [ ] One exercise under two names is joined, keeping every set: clear cases once by itself ("DB Row" and "Dumbbell Row"), any other from Edit exercise; imports find the one you have. Exercises logged the wrong way (metres or holds typed in as reps) are corrected once. A safety backup is made first
 
 ## Phase 4: Claude
 - [ ] Program review reminder: after a set number of weeks on a block (default 6), prompt a review

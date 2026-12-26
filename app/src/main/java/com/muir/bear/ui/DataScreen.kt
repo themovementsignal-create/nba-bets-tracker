@@ -111,7 +111,11 @@ fun DataScreen(nav: Nav) {
                     Gap(8)
                     Muted("Daily backups on this phone (also in Android's own backup). Tap one to restore it:")
                     autoBackups.forEach { f ->
-                        val before = f.name.startsWith(Backups.BEFORE_RESTORE)
+                        val what = when {
+                            f.name.startsWith(Backups.BEFORE_RESTORE) -> "Undo the last restore: "
+                            f.name.startsWith(Backups.BEFORE_TIDY) -> "Before exercises were joined or corrected: "
+                            else -> ""
+                        }
                         TextButton(enabled = !busy, onClick = {
                             scope.launch {
                                 pendingRestore = try { withContext(Dispatchers.IO) { DataIO.readBackup(f) } } catch (e: Exception) {
@@ -119,7 +123,7 @@ fun DataScreen(nav: Nav) {
                                 }
                             }
                         }) {
-                            Text((if (before) "Undo the last restore: " else "") + "${fmtDateTime(f.lastModified())} (${"%.1f".format(f.length() / 1_048_576.0)} MB)")
+                            Text(what + "${fmtDateTime(f.lastModified())} (${"%.1f".format(f.length() / 1_048_576.0)} MB)")
                         }
                     }
                 }

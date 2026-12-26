@@ -59,6 +59,19 @@ interface TrainingDao {
     @Update
     suspend fun updateExercise(e: Exercise)
 
+    // For joining two names of one exercise ([ExerciseTidy.join]): everything moves over before the row goes.
+    @Query("UPDATE workout_set SET exerciseId = :to WHERE exerciseId = :from")
+    suspend fun moveSets(from: Long, to: Long)
+
+    @Query("UPDATE template_exercise SET exerciseId = :to WHERE exerciseId = :from")
+    suspend fun moveTemplateExercises(from: Long, to: Long)
+
+    @Query("DELETE FROM exercise WHERE id = :id")
+    suspend fun deleteExercise(id: Long)
+
+    @Query("SELECT COUNT(*) FROM workout_set WHERE exerciseId = :id AND completed = 1")
+    suspend fun countSets(id: Long): Int
+
     @Query(
         "SELECT e.* FROM exercise_alt a JOIN exercise e ON e.id = a.altExerciseId " +
             "WHERE a.exerciseId = :exerciseId ORDER BY a.priority"

@@ -69,6 +69,14 @@ import com.muir.bear.timer.RestTimer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** What the clock is counting, in a word or two. */
+internal fun RestTimer.State.phase(): String = when {
+    switching -> "Switch sides"
+    work && side > 0 -> "Side $side of 2"
+    work -> "Work"
+    else -> "Rest"
+}
+
 /** The screen edge glows bronze for a moment when rest runs out. */
 @Composable
 internal fun BuzzerGlow(finished: RestTimer.Finished?) {
@@ -130,8 +138,8 @@ private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen:
     val pulse = if (hot) 1f + 0.12f * withinSecond * withinSecond else 1f
     val primary = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(18.dp)
-    // Work (the "on" part of a timed set) is bronze-tinted with a bronze clock; rest stays dark.
-    val work = r.work
+    // Work (the "on" part of a timed set, or changing sides in one) is bronze-tinted with a bronze clock; rest stays dark.
+    val work = r.midSet
     Column(
         Modifier.fillMaxWidth().padding(vertical = 6.dp)
             .clip(shape)
@@ -142,11 +150,16 @@ private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen:
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (work) "WORK" else "REST", Modifier.weight(1f),
+                r.phase().uppercase(), Modifier.weight(1f),
                 style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold,
                 color = if (work) primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val upcoming = if (work) (if (r.restSeconds > 0) "then rest ${fmtClock(r.restSeconds.toLong())}" else null) else nextLabel?.let { "Next: $it" }
+            val upcoming = when {
+                r.switching -> "${fmtClock(r.sideSeconds.toLong())} on the other side"
+                r.work && r.side == 1 -> "then switch sides"
+                r.work && r.restSeconds > 0 -> "then rest ${fmtClock(r.restSeconds.toLong())}"
+                else -> nextLabel?.let { "Next: $it" }
+            }
             upcoming?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         }
         Text(
@@ -166,7 +179,7 @@ private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen:
             if (!work) listOf("−15 s" to -15, "+30 s" to 30).forEach { (label, d) ->
                 OutlinedButton(onClick = { RestTimer.adjust(context, d) }, mod, contentPadding = pad) { Text(label, maxLines = 1) }
             }
-            FilledTonalButton(onClick = { RestTimer.skip(context) }, mod, contentPadding = pad) { Text(if (work) "Done" else "Skip", maxLines = 1) }
+            FilledTonalButton(onClick = { RestTimer.skip(context) }, mod, contentPadding = pad) { Text(if (r.work) "Done" else "Skip", maxLines = 1) }
             if (work || r.upNext.isNotEmpty()) {
                 OutlinedButton(onClick = { RestTimer.stop(context) }, mod, contentPadding = pad) { Text("Stop", maxLines = 1) }
             }
@@ -208,7 +221,7 @@ fun RestTimerDialog(onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (rest?.work == true) "Work" else "Rest timer", style = MaterialTheme.typography.titleLarge)
+                Text(rest?.takeIf { it.midSet }?.phase() ?: "Rest timer", style = MaterialTheme.typography.titleLarge)
                 Gap(16)
                 val r = rest
                 if (r != null) {

@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +47,7 @@ import com.muir.bear.Graph
 import com.muir.bear.data.Equipment
 import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseAlt
+import com.muir.bear.data.ExerciseTidy
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.MuscleData
 import com.muir.bear.data.SetWithTime
@@ -55,6 +57,8 @@ import com.muir.bear.domain.Muscles
 import com.muir.bear.domain.Strength
 import com.muir.bear.domain.TrainingLoad
 import com.muir.bear.domain.Stairs
+import com.muir.bear.io.DataIO
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -417,6 +421,11 @@ fun ExerciseEditScreen(exerciseId: Long?, nav: Nav) {
     var archived by remember { mutableStateOf(false) }
     var alts by remember { mutableStateOf<List<Exercise>>(emptyList()) }
     var pickingAlt by remember { mutableStateOf(false) }
+    var pickingJoin by remember { mutableStateOf(false) }
+    // The exercise about to be joined into this one, and how many sets it brings.
+    var joining by remember { mutableStateOf<Pair<Exercise, Int>?>(null) }
+    var joined by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     var error by remember { mutableStateOf<String?>(null) }
     val bars by dao.bars().collectAsState(initial = emptyList())
 
@@ -500,6 +509,13 @@ fun ExerciseEditScreen(exerciseId: Long?, nav: Nav) {
                 }
             }
             if (exerciseId != null) item {
+                SectionCard("Same exercise, two names?") {
+                    Muted("Brings the other one's sets, records and templates here, so its history isn't split.")
+                    TextButton(onClick = { pickingJoin = true }) { Text("Join another exercise into this one") }
+                    joined?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+            if (exerciseId != null) item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Hide from library (keeps history)", Modifier.weight(1f))
                     Switch(checked = archived, onCheckedChange = { archived = it })
@@ -538,6 +554,40 @@ fun ExerciseEditScreen(exerciseId: Long?, nav: Nav) {
                 })
             }
         }
+    }
+    if (pickingJoin && exerciseId != null) {
+        ExercisePickerDialog("Join which exercise?", onDismiss = { pickingJoin = false }, onPick = { e ->
+            pickingJoin = false
+            if (e.id != exerciseId) scope.launch { joining = e to dao.countSets(e.id) }
+        })
+    }
+    joining?.let { (other, count) ->
+        val here = original
+        ConfirmDialog(
+            "Join ${other.name}?",
+            "Its ${if (count == 1) "1 set moves" else "$count sets move"} to ${here?.name}, along with its place in your templates, and the name ${other.name} goes. No set is lost." +
+                if (here != null && other.type != here.type) " They're logged differently, so its sets will count as \u201c${ExerciseType.label(here.type)}\u201d." else "",
+            confirm = "Join",
+            onConfirm = {
+                joining = null
+                scope.launch {
+                    joined = try {
+                        withContext(Dispatchers.IO + NonCancellable) { DataIO.backupBeforeTidy(context); ExerciseTidy.join(exerciseId!!, other.id) }
+                        alts = dao.alternatives(exerciseId!!)
+                        dao.exercise(exerciseId)?.let { e ->
+                            original = e
+                            muscles = Calc.tags(e.muscles); secondary = Calc.tags(e.secondaryMuscles)
+                            equipment = Calc.tags(e.equipment); barId = e.barId; archived = e.archived
+                        }
+                        "${other.name} is part of this one now."
+                    } catch (e: Exception) {
+                        com.muir.bear.ErrorLog.log("DATA", "Couldn't join exercises", e)
+                        "Couldn't join them, so nothing was changed."
+                    }
+                }
+            },
+            onDismiss = { joining = null },
+        )
     }
     if (pickingAlt && exerciseId != null) {
         ExercisePickerDialog("Add alternative", onDismiss = { pickingAlt = false }, onPick = { a ->
