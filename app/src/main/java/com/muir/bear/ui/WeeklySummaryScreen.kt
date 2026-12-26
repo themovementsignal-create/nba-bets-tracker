@@ -129,7 +129,10 @@ fun WeeklySummaryScreen(nav: Nav) {
         val hrvWeek = hrv.filter { inWeek(it.at.toLocalDate().toEpochDay()) }
         val hrvPrev = hrv.filter { inPrev(it.at.toLocalDate().toEpochDay()) }
         add(Section("Recovery", buildList {
-            if (st != null) add("Sleep: %.1f h a night over %d %s, %.1f h short of your %s h need.".format(st.avgHours, st.nights, if (st.nights == 1) "night" else "nights", st.debtHours, Calc.fmt(sleepNeed)))
+            if (st != null) {
+                val short = if (st.debtHours < 0.05) "meeting" else "%.1f h short of".format(st.debtHours)
+                add("Sleep: %.1f h a night over %d %s, $short your %s h need.".format(st.avgHours, st.nights, if (st.nights == 1) "night" else "nights", Calc.fmt(sleepNeed)))
+            }
             else add("No sleep logged.")
             if (hrvWeek.isNotEmpty()) {
                 val avg = HrvTrend.average(hrvWeek.map { it.forTrend() })

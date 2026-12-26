@@ -375,7 +375,7 @@ fun HomeScreen(nav: Nav) {
                         Gap(4)
                         weeks.lastOrNull()?.let { Muted("This week: ${it.value.toInt()}") }
                         if (loadDays.isNotEmpty()) Text(Insights.formLabel(loadDays), color = MaterialTheme.colorScheme.primary)
-                        Muted("Sessions without an RPE aren't counted. Tap for fitness, fatigue and more in Insights.")
+                        Muted("A session you didn't rate gets your usual rating. Tap for fitness, fatigue and more in Insights.")
                     }
                 }
                 Dashboard.Item.WEEK -> item {
