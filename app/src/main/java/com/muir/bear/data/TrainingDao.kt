@@ -6,6 +6,7 @@ import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -302,6 +303,12 @@ interface TrainingDao {
 
     @Query("SELECT COUNT(*) FROM sleep_sample WHERE sleepId = :sleepId")
     suspend fun sleepSampleCount(sleepId: Long): Int
+
+    @Transaction
+    suspend fun replaceSleepSamples(sleepId: Long, samples: List<SleepSample>) {
+        deleteSleepSamples(sleepId)
+        insertSleepSamples(samples)
+    }
 
     @Query("SELECT * FROM sleep_sample WHERE sleepId = :sleepId ORDER BY at")
     suspend fun sleepSamples(sleepId: Long): List<SleepSample>

@@ -44,6 +44,7 @@ Kotlin, Jetpack Compose, Material 3, Room (SQLite), Health Connect (Phase 3). Mi
 - [ ] Supersets and warm-up exercises in templates (set in the template editor or the import file): partners go back to back with the rest after the round; warm-up sets don't count for progress or PRs (database v5)
 - [x] Strong CSV import (I'll attach an export; make the parser tolerant) — tested with sample files; confirm with a real export
 - [x] Export and backup to JSON + CSV via the share sheet; Android Auto Backup on
+- [ ] Daily backups compressed (about 0.9 MB instead of 5.7) and the last three kept, so Android's cloud backup stays under its 25 MB limit; "Undo the last restore" on the backup screen
 - [x] Error log screen showing recent crashes and errors, with a copy button
 
 ## Phase 2: Extras

@@ -76,6 +76,7 @@ class TrainingApp : Application() {
             SleepTracker.closeStaleNights(this@TrainingApp)
             SleepTracker.remeasureNights()
             DataIO.autoBackupIfDue(this@TrainingApp)
+            SleepTracker.thinOldNights()
         }
         Steps.scheduleNightly(this)
         Graph.scope.launch { SupplementReminders.reschedule(this@TrainingApp) }

@@ -145,6 +145,15 @@ object SleepTracker {
     }
     private const val MEASURE = "2"
 
+    /** Merges the minute-by-minute rows of nights older than the latest [keep] tracked ones (see [SleepSamples]). */
+    suspend fun thinOldNights(keep: Int = SleepSamples.KEEP_DETAILED) {
+        val dao = Graph.dao
+        for (s in dao.allSleeps().filter { it.tracked && it.wakeAt != null }.sortedByDescending { it.bedAt }.drop(keep).take(60)) {
+            if (!SleepSamples.isDetailed(dao.sleepSampleCount(s.id), (s.wakeAt!! - s.bedAt) / 60_000)) continue
+            dao.replaceSleepSamples(s.id, SleepSamples.thin(dao.sleepSamples(s.id)))
+        }
+    }
+
     /**
      * On app start: a tracked night still open with no tracker running is either still going
      * (Android may restart the tracker) or clearly over, in which case close it at its last data.

@@ -25,7 +25,7 @@
 ## Code map (`app/src/main/java/com/muir/bear/`)
 - `data/`: entities (`SetKind`, `ExerciseType`… as stored strings), DAO, seed, `Prefs`, `MuscleData`.
 - `domain/`: pure logic, all unit-tested: 1RM, plates, set scoring (`SetMath`), weekly load, Strong CSV, template import (incl. the `bear-program/1` JSON), training report (`BlockReport`), muscles, RPE, insights, readiness, PPG/HRV, Fuel, stairs, horn.
-- `io/DataIO.kt`: backup/restore (every table, read from the database itself), CSV export, Strong import.
+- `io/DataIO.kt`: backup/restore (every table, read from the database itself), CSV export, Strong import. Daily copies are gzipped and only three kept (`domain/Backups`): Android drops the whole cloud backup if the app's data passes 25 MB.
 - `ui/`: Compose screens, one file per screen (`Screen` + routing in `AppRoot.kt`; shared bits in `Components.kt`, `LogScreens.kt`). The workout screen is `WorkoutScreen` + `WorkoutSetRow` + `RestClock` + `WorkoutDialogs`. Screens read the DAO directly (no ViewModels).
 - `timer/`: rest timer service; timed sets run work → rest → next set by themselves. `Buzzer` plays the horn from `domain/Horn.kt`.
 - `sleep/`: overnight tracker and `WakeAlarm.kt` (AlarmManager.setAlarmClock, its own service; direct-boot aware, state in device-protected storage, so keep the Room database out of that path: `Graph.db` is lazy for this reason). The alarm settings are the plan (`domain/AlarmPlan`); after changing them call `WakeAlarm.sync`, which copies the plan to that storage and has Android hold the next ring. The tracker never sets the alarm, it only rings it early or skips it when you're up. YAMNet snore model in `assets/yamnet.tflite` (Apache-2.0).

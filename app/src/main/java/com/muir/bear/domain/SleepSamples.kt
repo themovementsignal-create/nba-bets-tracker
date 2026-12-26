@@ -3,12 +3,13 @@ package com.muir.bear.domain
 import com.muir.bear.data.SleepSample
 
 /**
- * Keeps old nights small. A tracked night is about 480 rows (one a minute); after the most recent
- * [KEEP_DETAILED] nights the rows are merged into 5-minute ones. The night's totals (asleep, awake,
- * snoring) were already worked out from the full detail, and its graph keeps its shape.
+ * Keeps very old nights small, so the data stays within Android's 25 MB cloud backup for good. A
+ * tracked night is about 480 rows (one a minute); beyond the most recent [KEEP_DETAILED] nights
+ * they're merged into 5-minute ones. The night's totals were already worked out from the full
+ * detail. A year is kept because that detail is what a better sleep measure is worked out from.
  */
 object SleepSamples {
-    const val KEEP_DETAILED = 60
+    const val KEEP_DETAILED = 365
     private const val STEP_MIN = 5
     private const val MIN = 60_000L
 
