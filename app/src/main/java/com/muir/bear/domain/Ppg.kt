@@ -102,14 +102,16 @@ object Ppg {
             for (i in 1 until beats.size) iv += Interval(beats[i], (beats[i] - beats[i - 1]) * 1000, seg)
         }
         if (iv.isEmpty()) return null
-        // Plausible and within 20% of the local median (neighbours from the same stretch only).
-        val valid = BooleanArray(iv.size) { i ->
-            val x = iv[i].rr
-            if (x < 300 || x > 2000) return@BooleanArray false
+        // How far each interval is from the local median, as a share of it (neighbours from the same stretch only).
+        val off = iv.indices.map { i ->
             val window = (max(0, i - 3)..minOf(iv.size - 1, i + 3)).filter { iv[it].segment == iv[i].segment }.map { iv[it].rr }.sorted()
             val med = window[window.size / 2]
-            abs(x - med) <= 0.2 * med
+            abs(iv[i].rr - med) / med
         }
+        // Within 20% is a real beat; more when this heart swings that much with every breath (high HRV).
+        // A missed beat is 100% off and a doubled one 50%, so those are always caught.
+        val limit = (3 * off.sorted()[off.size / 2]).coerceIn(0.2, 0.35)
+        val valid = BooleanArray(iv.size) { i -> iv[i].rr in 300.0..2000.0 && off[i] <= limit }
         val whole = summarize(iv, valid, iv.indices)
         if (whole != null && whole.quality != Quality.POOR) return whole
         // Rescue: slide a window along in 5 s steps and keep the cleanest stretch.
@@ -130,9 +132,14 @@ object Ppg {
     private fun summarize(iv: List<Interval>, valid: BooleanArray, range: IntRange): Result? {
         val good = range.filter { valid[it] }.map { iv[it].rr }
         if (good.size < 8) return null
-        val diffs = range.drop(1).filter { valid[it] && valid[it - 1] && iv[it].segment == iv[it - 1].segment }
+        // A mistimed beat makes the interval on either side of it wrong, so neither side of a rejected one is used...
+        fun clean(i: Int) = valid[i] && (i == 0 || valid[i - 1]) && (i == valid.lastIndex || valid[i + 1])
+        val all = range.drop(1).filter { clean(it) && clean(it - 1) && iv[it].segment == iv[it - 1].segment }
             .map { iv[it].rr - iv[it - 1].rr }
-        if (diffs.size < 5) return null
+        if (all.size < 5) return null
+        // ...and one jump far beyond the rest (over 4.5 robust standard deviations) is a slip, not your heart.
+        val typical = all.map { abs(it) }.sorted()[all.size / 2] * 1.4826
+        val diffs = all.filter { abs(it) <= max(60.0, 4.5 * typical) }
         val rmssd = sqrt(diffs.sumOf { it * it } / diffs.size)
         val medianRr = good.sorted()[good.size / 2]
         val total = range.count()

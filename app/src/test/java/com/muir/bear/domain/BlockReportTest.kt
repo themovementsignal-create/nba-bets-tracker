@@ -16,8 +16,8 @@ class BlockReportTest {
             BlockReport.DoneExercise(
                 "Back Squat", TemplateImport.WEIGHT_REPS,
                 listOf(
-                    BlockReport.DoneSet("60 kg × 5", Calc.epley(60.0, 5), warmup = true, kind = "W"),
-                    BlockReport.DoneSet("${Calc.fmt(kg)} kg × 5", Calc.epley(kg, 5), rpe),
+                    BlockReport.DoneSet("60 kg × 5", Strength.e1rm(60.0, 5), warmup = true, kind = "W"),
+                    BlockReport.DoneSet("${Calc.fmt(kg)} kg × 5", Strength.e1rm(kg, 5), rpe),
                 ),
                 muscles = listOf("quadriceps"), secondary = listOf("glutes"),
             ),
@@ -66,7 +66,7 @@ class BlockReportTest {
 
     @Test fun highlightsPickTheGainAndTheStall() {
         fun bench(day: LocalDate, kg: Double) = BlockReport.Session(day, "Upper", 50, 7, "", listOf(
-            BlockReport.DoneExercise("Bench Press", TemplateImport.WEIGHT_REPS, listOf(BlockReport.DoneSet("$kg × 5", Calc.epley(kg, 5)))),
+            BlockReport.DoneExercise("Bench Press", TemplateImport.WEIGHT_REPS, listOf(BlockReport.DoneSet("$kg × 5", Strength.e1rm(kg, 5)))),
         ))
         val h = BlockReport.highlights(input().copy(sessions = input().sessions + listOf(bench(start, 80.0), bench(start.plusDays(7), 80.0), bench(start.plusDays(14), 77.5))))
         assertEquals(5, h.sessions)

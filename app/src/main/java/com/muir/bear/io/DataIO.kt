@@ -15,6 +15,7 @@ import com.muir.bear.data.MuscleData
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
+import com.muir.bear.domain.Backups
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.StrongCsv
 import com.muir.bear.domain.TemplateImport
@@ -185,25 +186,49 @@ object DataIO {
             ?: error("Could not open the chosen file")
     }
 
+    /** A backup or CSV the user picked; compressed backups are unpacked. */
     fun readUri(context: Context, uri: Uri): String =
-        context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        context.contentResolver.openInputStream(uri)?.use { Backups.text(it.readBytes()) }
             ?: error("Could not open the chosen file")
 
-    /** Daily automatic backup into app storage (which Android Auto Backup also copies). Keeps 10. */
+    private fun backupDir(context: Context) = File(context.filesDir, "backups").apply { mkdirs() }
+
+    /** Writes a compressed backup, checks it reads back exactly, and only then lets older ones go. */
+    private fun writeBackup(context: Context, name: String) {
+        val dir = backupDir(context)
+        val json = backupJson()
+        val part = File(dir, "$name.part")
+        part.writeBytes(Backups.compress(json))
+        check(Backups.text(part.readBytes()) == json) { "The backup didn't read back correctly" }
+        check(part.renameTo(File(dir, "$name.json.gz"))) { "The backup couldn't be saved" }
+        val files = dir.listFiles().orEmpty()
+        val old = Backups.toDelete(files.map { it.name to it.lastModified() }).toSet()
+        files.filter { it.name in old }.forEach { it.delete() }
+    }
+
+    /**
+     * Daily automatic backup into app storage, which Android's own backup also copies as long as
+     * everything stays under 25 MB: so they're compressed, and only the last few are kept.
+     */
     fun autoBackupIfDue(context: Context) {
         try {
-            val dir = File(context.filesDir, "backups").apply { mkdirs() }
-            val latest = dir.listFiles()?.maxByOrNull { it.lastModified() }
-            if (latest != null && System.currentTimeMillis() - latest.lastModified() < 20 * 3600_000L) return
-            File(dir, "auto-${LocalDate.now()}.json").writeText(backupJson())
-            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(10)?.forEach { it.delete() }
+            val latest = backupDir(context).listFiles().orEmpty()
+                .filter { it.name.startsWith(Backups.DAILY) && it.name.endsWith(".gz") }.maxOfOrNull { it.lastModified() }
+            if (latest != null && System.currentTimeMillis() - latest < 20 * 3600_000L) return
+            writeBackup(context, "${Backups.DAILY}${LocalDate.now()}")
         } catch (e: Exception) {
             ErrorLog.log("BACKUP", "Automatic backup failed", e)
         }
     }
 
+    /** The copy taken just before a restore replaces everything. Throws if it can't be made. */
+    fun backupBeforeRestore(context: Context) = writeBackup(context, "${Backups.BEFORE_RESTORE}${System.currentTimeMillis()}")
+
+    /** Backups on this phone, newest first. */
     fun autoBackups(context: Context): List<File> =
-        File(context.filesDir, "backups").listFiles()?.sortedByDescending { it.lastModified() }.orEmpty()
+        backupDir(context).listFiles().orEmpty().filter { !it.name.endsWith(".part") }.sortedByDescending { it.lastModified() }
+
+    fun readBackup(file: File): String = Backups.text(file.readBytes())
 
     // ---------------- Strong import ----------------
 

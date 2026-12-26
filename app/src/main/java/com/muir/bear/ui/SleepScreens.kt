@@ -16,13 +16,19 @@ import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,10 +52,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -58,15 +69,22 @@ import com.muir.bear.MainActivity
 import com.muir.bear.data.Setting
 import com.muir.bear.data.Settings
 import com.muir.bear.data.Sleep
+import com.muir.bear.data.put
+import com.muir.bear.domain.AlarmPlan
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.SleepAnalysis
-import com.muir.bear.domain.SleepAnalysis.Stage
+import com.muir.bear.domain.SleepNights
+import com.muir.bear.domain.SleepSamples
 import com.muir.bear.sleep.SleepTracker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.ln
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.media.AudioManager
@@ -75,14 +93,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.width
 import com.muir.bear.sleep.WakeAlarm
-
-private fun nextAlarmMillis(hhmm: String): Long {
-    val t = runCatching { LocalTime.parse(hhmm) }.getOrDefault(LocalTime.of(6, 30))
-    val zone = ZoneId.systemDefault()
-    var at = LocalDate.now().atTime(t).atZone(zone).toInstant().toEpochMilli()
-    if (at <= System.currentTimeMillis()) at += 86_400_000L
-    return at
-}
 
 private fun fmtHours(min: Long): String = "${min / 60}h ${min % 60}m"
 
@@ -96,6 +106,7 @@ fun SleepScreen(nav: Nav) {
     val sleeps by dao.sleeps().collectAsState(initial = emptyList())
     val alarmTime = Prefs.ALARM_TIME.state()
     val alarmOn = Prefs.ALARM_ON.state()
+    val alarmDays = AlarmPlan.parseDays(Prefs.ALARM_DAYS.state())
     val window = Prefs.ALARM_WINDOW.state()
     val snoreOn = Prefs.SNORE_ON.state()
     val morningOn = Prefs.MORNING_AFTER_ALARM.state()
@@ -107,16 +118,24 @@ fun SleepScreen(nav: Nav) {
 
     fun put(key: String, value: String) = scope.launch { dao.putSetting(Setting(key, value)) }
 
+    /** Saves the alarm, has Android hold it, and moves tonight's if you're already tracking. */
+    fun setAlarm(on: Boolean = alarmOn, time: String = alarmTime, days: Set<Int> = alarmDays) {
+        scope.launch {
+            dao.put(Prefs.ALARM_TIME, time)
+            dao.put(Prefs.ALARM_DAYS, AlarmPlan.storeDays(days))
+            dao.put(Prefs.ALARM_ON, on)
+            WakeAlarm.sync(context)
+            SleepTracker.setAlarm(context, AlarmPlan.tonight(WakeAlarm.nextAt(context), System.currentTimeMillis()), window)
+        }
+    }
+
     if (pickTime) AlarmTimeDialog(alarmTime, onDismiss = { pickTime = false }) { hhmm ->
         pickTime = false
-        put(Settings.ALARM_TIME, hhmm)
-        put(Settings.ALARM_ON, "1")
-        // Already tracking tonight? Move tonight's alarm too.
-        SleepTracker.setAlarm(context, nextAlarmMillis(hhmm), window)
+        setAlarm(on = true, time = hhmm)
     }
 
     fun start(listen: Boolean) {
-        SleepTracker.start(context, if (alarmOn) nextAlarmMillis(alarmTime) else null, window, listen)
+        SleepTracker.start(context, AlarmPlan.tonight(WakeAlarm.nextAt(context), System.currentTimeMillis()), window, listen)
     }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> start(granted) }
@@ -133,7 +152,7 @@ fun SleepScreen(nav: Nav) {
             val toRate = rateId?.let { id -> sleeps.firstOrNull { it.id == id && it.quality == null } }
             if (toRate != null) item {
                 SectionCard("Good morning — how did you sleep?") {
-                    toRate.score?.let { Text("Sleep score $it", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }
+                    SleepNights.asleepMin(toRate)?.let { Text("${fmtHours(it)} asleep", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }
                     Muted("1 = terrible, 5 = great")
                     Gap(4)
                     RatingRow(null, { q ->
@@ -144,16 +163,18 @@ fun SleepScreen(nav: Nav) {
                 }
             }
             item {
-                SectionCard("Smart alarm") {
+                SectionCard("Wake-up alarm") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).clickable { pickTime = true }.testTag("alarmTime")) {
-                            Text(if (alarmOn) alarmTime else "Off", style = MaterialTheme.typography.displaySmall, color = if (alarmOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (alarmOn && window > 0) Muted("Wakes you in light sleep from ${runCatching { LocalTime.parse(alarmTime).minusMinutes(window.toLong()).toString() }.getOrDefault("")}")
+                            Text(alarmTime, style = MaterialTheme.typography.displaySmall, color = if (alarmOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            AlarmStatus(alarmOn, alarmDays.isEmpty(), nextAlarm)
                         }
-                        Switch(checked = alarmOn, onCheckedChange = { put(Settings.ALARM_ON, if (it) "1" else "0") })
+                        Switch(checked = alarmOn, onCheckedChange = { setAlarm(on = it) }, modifier = Modifier.testTag("alarmSwitch"))
                     }
                     if (alarmOn) {
                         TextButton(onClick = { pickTime = true }) { Text("Change time") }
+                        DayPicker(alarmDays) { setAlarm(days = it) }
+                        Gap(8)
                         Text("Wake-up window (minutes)")
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(0, 10, 20, 30, 45).forEach { w ->
@@ -163,6 +184,7 @@ fun SleepScreen(nav: Nav) {
                                 else OutlinedButton(onClick = { put(Settings.ALARM_WINDOW, w.toString()) }, Modifier.weight(1f), contentPadding = pad) { Text(label, maxLines = 1) }
                             }
                         }
+                        if (window > 0) Muted("On nights you track, it can ring from ${runCatching { LocalTime.parse(alarmTime).minusMinutes(window.toLong()).toString() }.getOrDefault("")} if you're already stirring.")
                         Gap(8)
                         AlarmSoundRow(alarmSound) { put(Settings.ALARM_SOUND, it) }
                         Gap(8)
@@ -219,7 +241,7 @@ private fun TrackingCard(l: SleepTracker.Live, nextAlarm: Long?, onChangeAlarm: 
         Muted("Since ${fmtTime(l.startedAt)} · ${fmtHours((now - l.startedAt) / 60_000)}")
         if (l.resumed) Muted("Picked back up after your phone closed Bear for a while.")
         Gap(8)
-        StatLine("Alarm", l.alarmAt?.let { fmtTime(it) + if (l.windowMin > 0) " (window ${l.windowMin} min)" else "" } ?: "Off")
+        StatLine("Alarm", l.alarmAt?.let { fmtTime(it) + if (l.windowMin > 0) " (window ${l.windowMin} min)" else "" } ?: "None tonight")
         if (nextAlarm != null && l.alarmAt != null && nextAlarm != l.alarmAt) StatLine("Snoozed until", fmtTime(nextAlarm))
         TextButton(onClick = onChangeAlarm) { Text(if (l.alarmAt == null) "Set an alarm" else "Change alarm time") }
         StatLine("Snore detection", when {
@@ -258,12 +280,13 @@ private fun InterruptedCard(open: Sleep) {
     val context = LocalContext.current
     val samples by Graph.dao.sleepSamplesFlow(open.id).collectAsState(initial = emptyList())
     val last = samples.maxOfOrNull { it.at }
+    val nextAlarm by WakeAlarm.next.collectAsState()
     SectionCard("Tracking stopped") {
         Text(
             "Bear stopped recording at ${fmtTime(last?.plus(60_000) ?: open.bedAt)}" +
-                (open.alarmAt?.let { ". Your ${fmtTime(it)} alarm is still set with Android." } ?: "."),
+                (AlarmPlan.tonight(nextAlarm, System.currentTimeMillis())?.let { ". Your ${fmtTime(it)} alarm is still set with Android." } ?: "."),
         )
-        Muted("Usually the phone's battery saver closing apps overnight. The checks under Smart alarm help stop it happening again.")
+        Muted("Usually the phone's battery saver closing apps overnight. The checks under Wake-up alarm help stop it happening again.")
         Gap(8)
         BigButton("Resume tracking", onClick = { SleepTracker.resume(context) })
         Gap(8)
@@ -277,6 +300,64 @@ private fun InterruptedCard(open: Sleep) {
     }
 }
 
+/** What Android says it will do, not what the switch says: when the alarm next rings. */
+@Composable
+private fun AlarmStatus(on: Boolean, noDays: Boolean, next: Long?) {
+    val context = LocalContext.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var held by remember { mutableStateOf(true) }
+    LaunchedEffect(on, next) {
+        while (true) {
+            now = System.currentTimeMillis()
+            if (next != null && next > now) {
+                // Two misses in a row: give Android a moment after a change before saying so.
+                val ok = WakeAlarm.held(context)
+                if (!ok) delay(1_000)
+                held = ok || WakeAlarm.held(context)
+            }
+            delay(5_000)
+        }
+    }
+    when {
+        next == null -> Muted(if (!on) "Off" else if (noDays) "No days picked, so it won't ring" else "Not set yet", Modifier.testTag("alarmStatus"))
+        next <= now -> Muted("Ringing", Modifier.testTag("alarmStatus"))
+        !held -> Text(
+            "Android isn't holding this alarm. Check \u201cAlarms allowed\u201d below, then switch it off and on.",
+            Modifier.testTag("alarmStatus"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+        )
+        WakeAlarm.isSnoozed(context) -> Muted("Snoozed until ${fmtTime(next)}", Modifier.testTag("alarmStatus"))
+        else -> Muted("Set: rings ${AlarmPlan.dayWord(next, now, ZoneId.systemDefault())} at ${fmtTime(next)}", Modifier.testTag("alarmStatus"))
+    }
+}
+
+/** The days the alarm rings on: seven round toggles, Monday first. */
+@Composable
+private fun DayPicker(days: Set<Int>, onChange: (Set<Int>) -> Unit) {
+    Row(Modifier.fillMaxWidth()) {
+        DayOfWeek.entries.forEach { d ->
+            val on = d.value in days
+            val name = d.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+            Box(
+                Modifier.weight(1f).height(48.dp).clip(CircleShape)
+                    .toggleable(on, role = Role.Checkbox) { onChange(if (it) days + d.value else days - d.value) }
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape)
+                        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        name.take(1), Modifier.clearAndSetSemantics { }, style = MaterialTheme.typography.labelLarge,
+                        color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
  * The things that can stop an alarm on a real phone, each checked live, with a fix button,
  * plus a real end-to-end test alarm.
@@ -286,7 +367,7 @@ private fun AlarmReliabilityCard() {
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(1500); tick++ } }
-    val nextAlarm by WakeAlarm.next.collectAsState()
+    val testAt by WakeAlarm.testAt.collectAsState()
     @Suppress("UNUSED_VARIABLE") val refresh = tick // re-check while the screen is open
     val pm = context.getSystemService(PowerManager::class.java)
     val unrestricted = pm?.isIgnoringBatteryOptimizations(context.packageName) == true
@@ -317,9 +398,8 @@ private fun AlarmReliabilityCard() {
     CheckRow(alarmVolume >= 30, if (alarmVolume >= 30) "Alarm volume $alarmVolume%" else "Alarm volume is low ($alarmVolume%): Bear raises it to 60% while ringing", null) {}
     Gap(4)
     TextButton(onClick = { open(Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com"))) }) { Text("Phone-specific battery tips ›") }
-    val testAt = nextAlarm?.takeIf { WakeAlarm.isTest(context) }
-    OutlinedButton(onClick = { WakeAlarm.schedule(context, System.currentTimeMillis() + 60_000L, test = true) }, Modifier.fillMaxWidth().testTag("testAlarm")) {
-        Text(if (testAt != null) "Test alarm set for ${fmtTime(testAt)}: lock your phone" else "Test the alarm (rings in 1 minute)")
+    OutlinedButton(onClick = { WakeAlarm.scheduleTest(context, System.currentTimeMillis() + 60_000L) }, Modifier.fillMaxWidth().testTag("testAlarm")) {
+        Text(testAt?.let { "Test alarm set for ${fmtTime(it)}: lock your phone" } ?: "Test the alarm (rings in 1 minute)")
     }
 }
 
@@ -334,12 +414,11 @@ private fun CheckRow(ok: Boolean, label: String, fixLabel: String?, onFix: () ->
 
 @Composable
 private fun NightRow(s: Sleep, onClick: () -> Unit) {
-    val minutes = ((s.wakeAt ?: s.bedAt) - s.bedAt) / 60_000
     SectionCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    (s.score?.let { "Score $it · " } ?: "") + fmtHours(minutes) + (s.quality?.let { " · felt $it/5" } ?: ""),
+                    fmtHours(SleepNights.asleepMin(s) ?: 0) + (s.quality?.let { " · felt $it/5" } ?: ""),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Muted("${fmtDateTime(s.bedAt)} → ${fmtTime(s.wakeAt ?: s.bedAt)}" + (s.snoreMin?.takeIf { it > 0 }?.let { " · snoring $it min" } ?: ""))
@@ -381,36 +460,40 @@ fun SleepNightScreen(id: Long, nav: Nav) {
     val s = sleep
     LogScaffold("Night", nav) {
         if (s == null) return@LogScaffold
-        val minutes = ((s.wakeAt ?: System.currentTimeMillis()) - s.bedAt) / 60_000
+        val inBed = ((s.wakeAt ?: System.currentTimeMillis()) - s.bedAt) / 60_000
+        val asleep = SleepNights.asleepMin(s)
         item {
             SectionCard {
                 Text(fmtDate(s.bedAt), style = MaterialTheme.typography.titleMedium)
-                Muted("${fmtTime(s.bedAt)} → ${s.wakeAt?.let { fmtTime(it) } ?: "now"} · ${fmtHours(minutes)}")
+                Muted("${fmtTime(s.bedAt)} → ${s.wakeAt?.let { fmtTime(it) } ?: "now"}" + if (s.tracked) " · ${fmtHours(inBed)} in bed" else "")
                 Gap(8)
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    s.score?.let { Big("$it", "Score") }
+                    asleep?.let { Big(fmtHours(it), "Asleep") }
                     s.snoreMin?.let { Big("$it min", "Snoring") }
                     s.quality?.let { Big("$it/5", "Felt") }
                 }
             }
         }
         if (samples.isNotEmpty()) {
-            val stages = SleepAnalysis.stages(samples.map { it.movement })
+            val step = SleepSamples.stepMin(samples.map { it.at })
+            val night = if (step == 1) SleepAnalysis.summarise(samples.map { it.movement }, emptyList()) else null
             item {
-                SectionCard("Sleep stages (estimated)") {
-                    Hypnogram(stages)
+                SectionCard("Movement") {
+                    MovementStrip(samples.map { it.movement }, step)
+                    TimeAxis(samples.first().at, samples.last().at + step * 60_000L)
                     Gap(8)
-                    StatLine("Deep", fmtHours((s.deepMin ?: stages.count { it == Stage.DEEP }).toLong()))
-                    StatLine("REM", fmtHours((s.remMin ?: stages.count { it == Stage.REM }).toLong()))
-                    StatLine("Light", fmtHours((s.lightMin ?: stages.count { it == Stage.LIGHT }).toLong()))
-                    StatLine("Awake", fmtHours((s.awakeMin ?: stages.count { it == Stage.AWAKE }).toLong()))
-                    Gap(4)
-                    Muted("Estimated from your movement, like Sleep Cycle. Good for trends, not a medical measurement.")
+                    night?.let { StatLine("Settled after", "${it.settledAfter} min") }
+                    s.awakeMin?.let { StatLine("Awake in all", "about $it min") }
+                    night?.let { StatLine("Moved while asleep", if (it.restless == 1) "once" else "${it.restless} times") }
+                    HowItWorks {
+                        Muted("The phone feels the mattress move, so it can tell when you were settling, tossing or up (the lighter bands). It can't tell deep sleep from REM, so Bear no longer shows stages or a score. Lying awake without moving looks like sleep, so the hours can read a little high.")
+                    }
                 }
             }
             item {
                 SectionCard("Snoring & noise") {
-                    SnoreBars(samples.map { it.snoreSec }, samples.map { it.noiseDb })
+                    SnoreBars(samples.map { it.snoreSec / step }, samples.map { it.noiseDb })
+                    TimeAxis(samples.first().at, samples.last().at + step * 60_000L)
                     Muted("Bars: seconds of snoring per minute · line: loudness")
                 }
             }
@@ -419,7 +502,7 @@ fun SleepNightScreen(id: Long, nav: Nav) {
         }
         item { DangerTextButton("Delete this night") { confirm = true } }
     }
-    if (confirm) ConfirmDialog("Delete this night?", "Its graph and score are deleted too.", onConfirm = {
+    if (confirm) ConfirmDialog("Delete this night?", "Its graph is deleted too.", onConfirm = {
         scope.launch {
             dao.deleteSleepSamples(id)
             dao.deleteSleepRow(id)
@@ -436,30 +519,36 @@ private fun Big(value: String, label: String) {
     }
 }
 
-/** Classic hypnogram: awake at the top, deep at the bottom, one block per minute. */
+/**
+ * The night as a strip: a bar for each minute you moved (taller for bigger movements, on a log
+ * scale because they range from 5 to thousands), over lighter bands where you were awake.
+ */
 @Composable
-private fun Hypnogram(stages: List<Stage>) {
-    if (stages.isEmpty()) return
-    val colors = mapOf(
-        // Being awake is normal, not an error: a light neutral, so red stays for destructive actions.
-        Stage.AWAKE to MaterialTheme.colorScheme.onSurfaceVariant,
-        Stage.REM to MaterialTheme.colorScheme.tertiary,
-        Stage.LIGHT to MaterialTheme.colorScheme.secondary,
-        Stage.DEEP to MaterialTheme.colorScheme.primary,
-    )
-    val rows = listOf(Stage.AWAKE, Stage.REM, Stage.LIGHT, Stage.DEEP)
-    Row {
-        Column(Modifier.height(140.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            rows.forEach { Text(it.name.lowercase().replaceFirstChar { c -> c.uppercase() }, style = MaterialTheme.typography.labelSmall, color = colors.getValue(it)) }
-        }
-        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            val w = size.width / stages.size
-            val rowH = size.height / rows.size
-            stages.forEachIndexed { i, st ->
-                val r = rows.indexOf(st)
-                drawRect(colors.getValue(st), Offset(i * w, r * rowH + rowH * 0.15f), Size(w.coerceAtLeast(1f), rowH * 0.7f))
+private fun MovementStrip(movement: List<Float>, step: Int) {
+    val moved = remember(movement) { SleepAnalysis.moved(movement) }
+    // The awake rule counts minutes, so it only fits minute-by-minute data.
+    val awake = remember(movement, step) { if (step == 1) SleepAnalysis.awake(movement) else List(movement.size) { false } }
+    val bar = MaterialTheme.colorScheme.primary
+    val band = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
+    val base = MaterialTheme.colorScheme.outlineVariant
+    Canvas(Modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = "Movement through the night" }) {
+        if (movement.isEmpty()) return@Canvas
+        val w = size.width / movement.size
+        movement.forEachIndexed { i, m ->
+            if (awake[i]) drawRect(band, Offset(i * w, 0f), Size(w + 0.5f, size.height))
+            if (moved[i]) {
+                val h = (ln(1f + m) / ln(1001f)).coerceIn(0.1f, 1f) * size.height
+                drawRect(bar, Offset(i * w, size.height - h), Size(w.coerceAtLeast(2f), h))
             }
         }
+        drawLine(base, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+    }
+}
+
+@Composable
+private fun TimeAxis(from: Long, to: Long) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        listOf(from, (from + to) / 2, to).forEach { Text(fmtTime(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

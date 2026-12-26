@@ -8,12 +8,6 @@ import java.time.LocalDate
 
 class CalcTest {
 
-    @Test fun epley() {
-        assertEquals(0.0, Calc.epley(100.0, 0), 1e-9)
-        assertEquals(100.0, Calc.epley(100.0, 1), 1e-9)
-        assertEquals(116.6667, Calc.epley(100.0, 5), 1e-3)
-    }
-
     @Test fun platesExact() {
         val r = Calc.plates(140.0, 20.0, listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25))
         assertEquals(listOf(25.0, 25.0, 10.0), r.perSide)

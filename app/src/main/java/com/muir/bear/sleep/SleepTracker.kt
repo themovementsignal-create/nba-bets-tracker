@@ -37,10 +37,12 @@ import com.muir.bear.Graph
 import com.muir.bear.MainActivity
 import com.muir.bear.R
 import com.muir.bear.TrainingApp
+import com.muir.bear.data.Setting
 import com.muir.bear.data.Settings
 import com.muir.bear.data.Sleep
 import com.muir.bear.data.SleepSample
 import com.muir.bear.domain.SleepAnalysis
+import com.muir.bear.domain.SleepSamples
 import com.muir.bear.steps.Steps
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,8 +54,8 @@ import kotlin.math.sqrt
 /**
  * Overnight sleep tracking, Sleep Cycle style: the phone lies on the mattress, the accelerometer
  * measures movement and the microphone listens for snoring (classified on the phone by Google's
- * YAMNet model; no audio is stored or sent anywhere). A smart alarm wakes you during light sleep
- * inside your wake window.
+ * YAMNet model; no audio is stored or sent anywhere). A smart alarm rings when you stir inside
+ * your wake window.
  */
 object SleepTracker {
     data class Live(
@@ -83,7 +85,7 @@ object SleepTracker {
         ContextCompat.startForegroundService(context, i)
     }
 
-    /** Changes (or turns off, with null) the alarm for a night that's already being tracked. */
+    /** Tells a night that's already being tracked about a changed alarm (null = none tonight). [WakeAlarm] rings it. */
     fun setAlarm(context: Context, alarmAt: Long?, windowMin: Int) {
         if (_state.value == null) return
         try {
@@ -115,20 +117,40 @@ object SleepTracker {
         }
     }
 
-    /** Ends a tracked night at [wakeAt]: stages, score and snoring from its samples. */
+    /** Ends a tracked night at [wakeAt]: awake time and snoring from its samples. */
     suspend fun closeNight(sleepId: Long, wakeAt: Long) {
         val dao = Graph.dao
         val samples = dao.sleepSamples(sleepId)
         val summary = SleepAnalysis.summarise(samples.map { it.movement }, samples.map { it.snoreSec })
         dao.sleep(sleepId)?.let { s ->
-            dao.updateSleep(
-                s.copy(
-                    wakeAt = wakeAt,
-                    score = summary.score.takeIf { summary.minutes >= 60 },
-                    deepMin = summary.deep, lightMin = summary.light, remMin = summary.rem,
-                    awakeMin = summary.awake, snoreMin = summary.snoreMin,
-                )
-            )
+            dao.updateSleep(s.copy(wakeAt = wakeAt, awakeMin = summary.awake, snoreMin = summary.snoreMin))
+        }
+    }
+
+    /**
+     * Works out the awake time of earlier nights again after the measure changes, from the
+     * minute-by-minute data they still have. Bump [MEASURE] with any change to SleepAnalysis.awake.
+     */
+    suspend fun remeasureNights() {
+        val dao = Graph.dao
+        if (dao.setting(Settings.SLEEP_MEASURE) == MEASURE) return
+        for (s in dao.allSleeps().filter { it.tracked && it.wakeAt != null }) {
+            val samples = dao.sleepSamples(s.id)
+            if (!SleepSamples.isDetailed(samples.size, (s.wakeAt!! - s.bedAt) / 60_000)) continue
+            val awake = SleepAnalysis.summarise(samples.map { it.movement }, emptyList()).awake
+            // Read again: you may have rated the night in the meantime.
+            if (awake != s.awakeMin) dao.sleep(s.id)?.let { dao.updateSleep(it.copy(awakeMin = awake)) }
+        }
+        dao.putSetting(Setting(Settings.SLEEP_MEASURE, MEASURE))
+    }
+    private const val MEASURE = "2"
+
+    /** Merges the minute-by-minute rows of nights older than the latest [keep] tracked ones (see [SleepSamples]). */
+    suspend fun thinOldNights(keep: Int = SleepSamples.KEEP_DETAILED) {
+        val dao = Graph.dao
+        for (s in dao.allSleeps().filter { it.tracked && it.wakeAt != null }.sortedByDescending { it.bedAt }.drop(keep).take(60)) {
+            if (!SleepSamples.isDetailed(dao.sleepSampleCount(s.id), (s.wakeAt!! - s.bedAt) / 60_000)) continue
+            dao.replaceSleepSamples(s.id, SleepSamples.thin(dao.sleepSamples(s.id)))
         }
     }
 
@@ -214,7 +236,6 @@ class SleepTrackerService : Service() {
                 val updated = live.copy(alarmAt = alarmAt, windowMin = intent.getIntExtra("windowMin", live.windowMin))
                 SleepTracker._state.value = updated
                 SleepTracker.saveSession(this, updated)
-                if (alarmAt != null) WakeAlarm.schedule(this, alarmAt) else WakeAlarm.cancel(this)
                 Graph.scope.launch { Graph.dao.sleep(live.sleepId)?.let { Graph.dao.updateSleep(it.copy(alarmAt = alarmAt)) } }
                 updateNotification()
             }
@@ -246,8 +267,6 @@ class SleepTrackerService : Service() {
         SleepTracker._state.value = live
         SleepTracker.saveSession(this, live)
         enterForeground(listen)
-        // The alarm is held by Android itself, so it rings even if tracking is closed overnight.
-        if (alarmAt != null) WakeAlarm.schedule(this, alarmAt) else WakeAlarm.cancel(this)
         beginSensing(listen)
         Steps.sampleOnce(applicationContext) {}
     }
@@ -416,7 +435,7 @@ class SleepTrackerService : Service() {
     }
 
     /**
-     * Smart wake: inside the wake window, ring early when you're in light sleep. The alarm time
+     * Smart wake: inside the wake window, ring early when you stir. The alarm time
      * itself is rung by Android ([WakeAlarm]), so it doesn't depend on this tick.
      */
     private fun checkAlarm() {
@@ -425,15 +444,16 @@ class SleepTrackerService : Service() {
         if (WakeAlarm.ringing.value) return
         if (WakeAlarm.nextAt(this) != alarmAt) return // snoozed, cancelled or changed
         val now = System.currentTimeMillis()
-        if (now in (alarmAt - live.windowMin * 60_000L) until alarmAt && SleepAnalysis.isLightNow(nightMovement)) {
+        if (now in (alarmAt - live.windowMin * 60_000L) until alarmAt && SleepAnalysis.isStirring(nightMovement)) {
             WakeAlarm.ringNow(this)
         }
     }
 
     private fun finishNight() {
         val live = SleepTracker.state.value
-        // Awake: silence a ringing alarm, or cancel tonight's if you're up before it.
-        if (WakeAlarm.ringing.value) WakeAlarm.dismiss(this) else if (!WakeAlarm.isTest(this)) WakeAlarm.cancel(this)
+        // Awake: silence a ringing alarm, or skip this morning's if you're up before it.
+        if (WakeAlarm.ringing.value && !WakeAlarm.ringingTest) WakeAlarm.dismiss(this)
+        else if (live != null) WakeAlarm.stoppedTracking(this, live.startedAt)
         running = false
         handler.removeCallbacksAndMessages(null)
         sensorManager?.unregisterListener(motionListener)

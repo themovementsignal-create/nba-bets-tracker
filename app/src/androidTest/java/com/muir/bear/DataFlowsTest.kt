@@ -2,7 +2,9 @@ package com.muir.bear
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.muir.bear.data.BodyWeight
+import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
+import com.muir.bear.data.MuscleData
 import com.muir.bear.data.SetKind
 import com.muir.bear.data.Setting
 import com.muir.bear.data.TemplateKind
@@ -77,6 +79,78 @@ class DataFlowsTest {
         assertEquals(SetKind.DROP, s.kind)
         assertEquals(listOf(97.3), dao.allBodyweights().filter { it.day >= day }.map { it.kg })
         assertEquals("ä ✓", dao.setting("round_trip_test"))
+    }
+
+    @Test fun dailyBackupsAreSmallRestorableAndFew() = runBlocking {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val dir = java.io.File(context.filesDir, "backups").apply { deleteRecursively(); mkdirs() }
+        // What an earlier version left behind: ten plain copies.
+        val day = 86_400_000L
+        (1..10).forEach { java.io.File(dir, "auto-old-$it.json").apply { writeText(original); setLastModified(System.currentTimeMillis() - it * day) } }
+
+        DataIO.autoBackupIfDue(context)
+        val files = DataIO.autoBackups(context)
+        assertEquals(3, files.size)
+        val new = files.first()
+        assertTrue(new.name, new.name.endsWith(".json.gz"))
+        assertTrue("not smaller: ${new.length()}", new.length() * 3 < original.length)
+        // Not again the same day.
+        DataIO.autoBackupIfDue(context)
+        assertEquals(new.lastModified(), DataIO.autoBackups(context).first().lastModified())
+
+        // The compressed one and an old plain one both restore.
+        dao.putSetting(Setting("backup_test", "later"))
+        DataIO.backupBeforeRestore(context)
+        assertEquals(4, DataIO.autoBackups(context).size)
+        DataIO.restoreJson(DataIO.readBackup(new))
+        assertNull(dao.setting("backup_test"))
+        assertEquals(rowCounts(original), rowCounts(DataIO.backupJson()))
+        DataIO.restoreJson(DataIO.readBackup(files.last()))
+        assertEquals(rowCounts(original), rowCounts(DataIO.backupJson()))
+        // Undo: back to how it was before the restore.
+        DataIO.restoreJson(DataIO.readBackup(DataIO.autoBackups(context).first { it.name.startsWith("before-restore-") }))
+        assertEquals("later", dao.setting("backup_test"))
+        dir.deleteRecursively()
+        Unit
+    }
+
+    @Test fun oldNightsAreThinnedAndKeepTheirTotals() = runBlocking {
+        val bed = 1_700_000_000_000L
+        val ids = (0..1).map { n ->
+            val from = bed + n * 86_400_000L
+            val id = dao.insertSleep(com.muir.bear.data.Sleep(bedAt = from, wakeAt = from + 480 * 60_000L, tracked = true))
+            dao.insertSleepSamples(List(480) { com.muir.bear.data.SleepSample(sleepId = id, at = from + it * 60_000L, movement = if (it < 15) 100f * (1 + it % 4) else 0f, noiseDb = 30f, snoreSec = if (it in 100..119) 30 else 0) })
+            id
+        }
+        // Worked out from the full detail first...
+        dao.putSetting(Setting(com.muir.bear.data.Settings.SLEEP_MEASURE, "old"))
+        com.muir.bear.sleep.SleepTracker.remeasureNights()
+        assertEquals(listOf(15, 15), ids.map { dao.sleep(it)!!.awakeMin })
+        // ...then only the older night is merged. (Newest first: keep everything after it.)
+        val newer = dao.allSleeps().count { it.tracked && it.wakeAt != null && it.bedAt > bed }
+        com.muir.bear.sleep.SleepTracker.thinOldNights(keep = newer)
+        val (old, recent) = ids.map { dao.sleepSamples(it) }
+        assertTrue("${old.size} rows", old.size in 96..97)
+        assertEquals(480, recent.size)
+        assertEquals(recent.sumOf { it.snoreSec }, old.sumOf { it.snoreSec })
+        assertEquals(15, dao.sleep(ids[0])!!.awakeMin)
+    }
+
+    @Test fun wrongGuessesAboutExercisesArePutRightOnce() = runBlocking {
+        val raise = dao.insertExercise(Exercise(name = "Test Hanging Knee Raise", type = ExerciseType.WEIGHT_REPS, isCustom = true))
+        val mine = dao.insertExercise(Exercise(name = "Test Cable Row", type = ExerciseType.WEIGHT_REPS, isCustom = true, muscles = "traps"))
+        val wid = dao.insertWorkout(Workout(name = "Unweighted", startedAt = 1_000_000L, endedAt = 4_600_000L))
+        dao.insertSets(List(5) { WorkoutSet(workoutId = wid, exerciseId = raise, exerciseOrder = 0, setIndex = it, reps = 10, completed = true) })
+        dao.deleteSetting("exercises_corrected_v1")
+        MuscleData.correctOnce()
+        fun find(id: Long) = runBlocking { dao.allExercises().first { it.id == id } }
+        assertEquals(ExerciseType.BODYWEIGHT, find(raise).type)
+        assertEquals("abdominals", find(raise).muscles)
+        assertEquals("your own choice stays", "traps", find(mine).muscles)
+        // Changed back by hand: it stays that way.
+        dao.updateExercise(find(raise).copy(type = ExerciseType.WEIGHT_REPS))
+        MuscleData.correctOnce()
+        assertEquals(ExerciseType.WEIGHT_REPS, find(raise).type)
     }
 
     @Test fun restoreRefusesAFileThatIsNotABackup() = runBlocking {

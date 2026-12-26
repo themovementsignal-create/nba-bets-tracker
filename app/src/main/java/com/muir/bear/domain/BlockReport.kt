@@ -99,11 +99,12 @@ object BlockReport {
             appendLine("## Week by week")
             appendLine("| Week of | Strength | Other | Load (RPE × min) | Hard sets | Sleep (h) |")
             appendLine("|---|---|---|---|---|---|")
+            val loads = TrainingLoad.daily(sessions.map { TrainingLoad.Session(it.day.toEpochDay(), it.minutes ?: 0, it.rpe) })
             for (w in weekStarts) {
                 val range = maxOf(w, i.start)..minOf(w.plusDays(6), i.end)
                 val s = sessions.filter { it.day in range }
                 val o = other.filter { it.day in range }
-                val load = s.sumOf { (it.rpe ?: 0) * (it.minutes ?: 0) } + o.sumOf { (it.rpe ?: 0) * it.minutes }
+                val load = loads.filter { LocalDate.ofEpochDay(it.first) in range }.sumOf { it.second }.roundToInt() + o.sumOf { (it.rpe ?: 0) * it.minutes }
                 val hard = s.sumOf { ses -> ses.exercises.sumOf { e -> e.sets.count { isHard(it) } } }
                 val sl = sleep.filter { it.first in range }.map { it.second }
                 appendLine("| ${d(w)} | ${s.size} | ${o.size} | ${if (load > 0) load else "—"} | $hard | ${if (sl.isNotEmpty()) f1(sl.average()) else "—"} |")
@@ -312,7 +313,7 @@ object BlockReport {
         TemplateImport.TIMED -> "Longest (s)"
         TemplateImport.LOAD_DISTANCE -> "Best load × distance (kg·m)"
         TemplateImport.FLOORS -> "Most floors"
-        TemplateImport.BODYWEIGHT -> "Best (est. 1RM with added load, else reps)"
+        TemplateImport.BODYWEIGHT -> "Best set (as reps at bodyweight)"
         else -> "Best est. 1RM (kg)"
     }
 

@@ -57,6 +57,7 @@ import androidx.core.content.ContextCompat
 import com.muir.bear.Graph
 import com.muir.bear.data.HrvReading
 import com.muir.bear.domain.Ppg
+import com.muir.bear.domain.HrvTrend
 import com.muir.bear.domain.Readiness
 import com.muir.bear.hrv.PulseCamera
 import kotlinx.coroutines.delay
@@ -151,6 +152,12 @@ private class Recording(private val onLock: () -> Unit) {
     fun segments(): List<Pair<DoubleArray, DoubleArray>> = synchronized(lock) {
         segments.map { it.first.toDoubleArray() to it.second.toDoubleArray() }
     }
+}
+
+/** A saved reading as [HrvTrend] sees it. */
+fun HrvReading.forTrend(): HrvTrend.Reading {
+    val t = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault())
+    return HrvTrend.Reading(t.toLocalDate().toEpochDay(), rmssdMs, artifactPct, t.hour)
 }
 
 /** Short buzzes you can feel with your eyes closed. [timings] alternate on/off in milliseconds. */
@@ -272,9 +279,17 @@ fun HrvScreen(nav: Nav) {
                         StatLine("HRV (RMSSD)", "${r.rmssdMs.roundToInt()} ms", MaterialTheme.colorScheme.primary)
                         StatLine("Resting heart rate", "${r.heartRate.roundToInt()} bpm")
                         StatLine("Signal", if (r.quality == Ppg.Quality.GOOD) "Good" else "OK (${r.artifactPct.roundToInt()}% unclear beats)")
-                        val baseline = readings.drop(1).filter { it.at >= System.currentTimeMillis() - 30 * 86_400_000L }.map { it.rmssdMs }
-                        Readiness.hrvSignal(r.rmssdMs, baseline)?.let { Gap(4); Text(it.reason, color = MaterialTheme.colorScheme.primary) }
-                            ?: Muted("A few more mornings and Bear will compare this with your normal range.")
+                        if (r.artifactPct > HrvTrend.MAX_UNCLEAR) Muted("Too many unclear beats to count towards your trend. Measuring again with your hand resting on something helps.")
+                        val trend = readings.map { it.forTrend() }
+                        val status = HrvTrend.status(trend, today())
+                        Gap(4)
+                        if (status != null) {
+                            Text(Readiness.hrvSignal(status).reason, color = MaterialTheme.colorScheme.primary)
+                            Muted("${status.week.roundToInt()} ms over ${status.mornings} mornings; your normal is ${status.low.roundToInt()}–${status.high.roundToInt()}. One reading swings a lot, so the week is what counts.")
+                        } else {
+                            val n = HrvTrend.morningsNeeded(trend, today())
+                            Muted("$n more ${if (n == 1) "morning" else "mornings"} and Bear can compare your week with your normal range.")
+                        }
                     }
                 }
             }

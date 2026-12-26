@@ -1,5 +1,7 @@
 package com.muir.bear.domain
 
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.sqrt
 
 /**
@@ -9,8 +11,8 @@ import kotlin.math.sqrt
  *    main muscles count 1, "also works" counts ½ (common convention in volume research).
  *  - Fitness/fatigue: Banister impulse-response, as exponentially weighted averages of daily
  *    load (session RPE × minutes) with 42-day (fitness) and 7-day (fatigue) time constants,
- *    the same constants TrainingPeaks uses. Form = fitness − fatigue.
- *  - Sleep: debt against your stated need over 7 nights; regularity as the spread (standard
+ *    the same constants TrainingPeaks uses. Form = fitness − fatigue, read at the start of the day.
+ *  - Sleep: hours short of your stated need over 7 nights, long nights paying back short ones; regularity as the spread (standard
  *    deviation) of bed and wake times.
  *  - Plateau: best estimated 1RM in the last 4 weeks vs the 4 weeks before.
  */
@@ -40,8 +42,12 @@ object Insights {
     }
 
     /**
-     * Daily fitness and fatigue from [loads] (day to session RPE × minutes; several sessions on a
-     * day add up), from the first day with load up to [today].
+     * Fitness and fatigue at the end of each day from [loads] (day to session RPE × minutes; several
+     * sessions on a day add up), from the first day with load up to [today].
+     *
+     * Both averages start from nothing, and the slow one takes months to fill, so uncorrected the
+     * first weeks always read as heavy fatigue. Dividing by the share of history seen so far takes
+     * that out: steady training reads as balanced from the start.
      */
     fun fitnessFatigue(loads: List<Pair<Long, Double>>, today: Long, fitnessDays: Double = 42.0, fatigueDays: Double = 7.0): List<LoadDay> {
         if (loads.isEmpty()) return emptyList()
@@ -49,18 +55,28 @@ object Insights {
         val start = byDay.keys.min()
         var fit = 0.0
         var fat = 0.0
+        var fitSeen = 0.0
+        var fatSeen = 0.0
         val out = ArrayList<LoadDay>()
         for (d in start..today) {
             val l = byDay[d] ?: 0.0
             fit += (l - fit) / fitnessDays
             fat += (l - fat) / fatigueDays
-            out += LoadDay(d, l, fit, fat)
+            fitSeen += (1 - fitSeen) / fitnessDays
+            fatSeen += (1 - fatSeen) / fatigueDays
+            out += LoadDay(d, l, fit / fitSeen, fat / fatSeen)
         }
         return out
     }
 
-    /** Days of history the model needs before its reading means much. */
-    const val BASELINE_DAYS = 14
+    /** Days of history the model needs before its reading means much: four weeks to know what's usual. */
+    const val BASELINE_DAYS = 28
+
+    /**
+     * The days up to the start of [today]: what you carry into it. Form is always read this way (as
+     * TrainingPeaks does), so a day that isn't over never looks like a rest day.
+     */
+    fun carriedInto(days: List<LoadDay>, today: Long): List<LoadDay> = days.filter { it.day < today }
 
     /** Form relative to fitness, or null until there's enough history. */
     fun formRatio(days: List<LoadDay>): Double? {
@@ -69,39 +85,51 @@ object Insights {
         return day.form / day.fitness
     }
 
-    /** Plain-language reading of form relative to fitness (thresholds as ratios, so they scale). */
-    fun formLabel(days: List<LoadDay>): String {
-        val day = days.lastOrNull() ?: return "No training load logged yet"
-        if (days.size < BASELINE_DAYS || day.fitness < 1.0) {
-            val left = BASELINE_DAYS - days.size
-            return if (left > 0) "Building a baseline: about $left more ${if (left == 1) "day" else "days"}" else "Building a baseline"
-        }
-        val r = day.form / day.fitness
+    enum class Form { HEAVY, HARD, BALANCED, FRESH }
+
+    /**
+     * How you carry your load, or null until there's enough history. The first three compare fatigue
+     * with fitness. Heavy also asks for more fatigue than your own weeks usually reach: someone
+     * training once a week is far above their average the day after, every week, and that's normal.
+     */
+    fun form(days: List<LoadDay>): Form? {
+        val r = formRatio(days) ?: return null
+        // The month before this last week. The first two weeks are left out, while the average settles.
+        val usualPeak = days.drop(14).dropLast(7).takeLast(28).maxOfOrNull { it.fatigue }
         return when {
-            r < -0.3 -> "Heavy fatigue: a lighter few days would help"
-            r < -0.1 -> "Training hard: fatigue above fitness"
-            r <= 0.15 -> "Balanced"
-            else -> "Fresh: fatigue has cleared"
+            r < -0.3 && (usualPeak == null || days.last().fatigue > usualPeak * 1.1) -> Form.HEAVY
+            r < -0.1 -> Form.HARD
+            r <= 0.15 -> Form.BALANCED
+            else -> Form.FRESH
+        }
+    }
+
+    /** Plain-language reading of [form]. */
+    fun formLabel(days: List<LoadDay>): String = when (form(days)) {
+        Form.HEAVY -> "Heavy fatigue: a lighter few days would help"
+        Form.HARD -> "Training hard: fatigue above fitness"
+        Form.BALANCED -> "Balanced"
+        Form.FRESH -> "Fresh: fatigue has cleared"
+        null -> (BASELINE_DAYS - days.size).let { left ->
+            if (left > 0) "Building a baseline: about $left more ${if (left == 1) "day" else "days"}" else "Building a baseline"
         }
     }
 
     // ---------- Sleep ----------
 
-    data class Night(val bedAt: Long, val wakeAt: Long)
-
     data class SleepStats(val nights: Int, val avgHours: Double, val debtHours: Double, val bedSpreadMin: Double?, val wakeSpreadMin: Double?)
 
-    /** [nights] newest first or any order; uses the last [days] nights. Times are epoch millis; [zoneOffsetMin] for clock times. */
-    fun sleepStats(nights: List<Night>, needHours: Double, days: Int = 7, zoneOffsetMin: Int = 0): SleepStats? {
-        // Nights under an hour are naps, tests or mistakes, not sleep.
-        val recent = nights.filter { it.wakeAt - it.bedAt >= 3_600_000L }.sortedByDescending { it.wakeAt }.take(days)
+    /** Over the [days] calendar days up to [today] (nights that weren't logged are left out, not guessed). */
+    fun sleepStats(nights: List<Night>, needHours: Double, today: Long, days: Int = 7, zone: ZoneId = ZoneId.systemDefault()): SleepStats? {
+        val recent = nights.filter { it.day in (today - days + 1)..today }
         if (recent.isEmpty()) return null
-        val hours = recent.map { (it.wakeAt - it.bedAt) / 3_600_000.0 }
-        val debt = hours.sumOf { (needHours - it).coerceAtLeast(0.0) }
+        val hours = recent.map { it.hours }
+        // A balance over the week: a long night pays back a short one, but you can't bank ahead.
+        val debt = hours.sumOf { needHours - it }.coerceAtLeast(0.0)
         fun clockMin(t: Long, pivotHour: Int): Double {
             // Minutes after a pivot hour so a bedtime of 23:30 and 00:30 are 60 min apart, not 23 h.
-            val m = ((t / 60_000 + zoneOffsetMin) % 1440 + 1440) % 1440
-            return ((m - pivotHour * 60 + 1440) % 1440).toDouble()
+            val c = Instant.ofEpochMilli(t).atZone(zone).toLocalTime()
+            return ((c.hour * 60 + c.minute - pivotHour * 60 + 1440) % 1440).toDouble()
         }
         fun spread(xs: List<Double>): Double? {
             if (xs.size < 3) return null

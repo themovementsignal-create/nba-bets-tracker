@@ -29,16 +29,23 @@ import com.muir.bear.Graph
 import com.muir.bear.MainActivity
 import com.muir.bear.R
 import com.muir.bear.TrainingApp
+import com.muir.bear.data.Prefs
 import com.muir.bear.data.Settings
+import com.muir.bear.data.get
+import com.muir.bear.data.put
+import com.muir.bear.domain.AlarmPlan
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.time.ZoneId
 
 /**
  * The wake-up alarm, built like a clock app's alarm so it doesn't depend on sleep tracking:
+ *  - The switch, time and days on the Sleep screen are the plan ([setPlan]). Android always holds
+ *    its next ring; once you've dealt with one, the one after is set straight away.
  *  - Scheduled with AlarmManager.setAlarmClock (the most reliable kind: exempt from Doze, shows the
- *    alarm icon, survives Bear being closed). Re-scheduled after a reboot or app update.
+ *    alarm icon, survives Bear being closed). Re-scheduled after a reboot, app update or clock change.
  *  - When it fires, [AlarmRingService] plays a looping alarm sound (with fallbacks), vibrates and
  *    shows the full-screen alarm until you snooze or dismiss.
  * The sleep tracker can ring it early (smart wake) through [ringNow].
@@ -46,7 +53,13 @@ import kotlinx.coroutines.runBlocking
 object WakeAlarm {
     private const val PREFS = "bear_alarm"
     private const val KEY_AT = "next_at"
-    private const val KEY_TEST = "is_test"
+    /** The planned time [KEY_AT] stands for: the same, unless you snoozed. */
+    private const val KEY_PLANNED = "planned_at"
+    /** The last planned ring you've dealt with (turned off, or up before it), so it isn't set again. */
+    private const val KEY_DONE = "done_at"
+    private const val KEY_PLAN = "plan"
+    private const val KEY_TEST_AT = "test_at"
+    private const val MISSED_MS = 30 * 60_000L
     const val SNOOZE_MIN = 9
 
     private val _ringing = MutableStateFlow(false)
@@ -60,13 +73,20 @@ object WakeAlarm {
     /** Next scheduled ring time (alarm or snooze), or null. */
     val next: StateFlow<Long?> = _next
 
+    private val _testAt = MutableStateFlow<Long?>(null)
+    /** When the test alarm rings, or null. It's separate, so testing never touches the real alarm. */
+    val testAt: StateFlow<Long?> = _testAt
+
+    /** True while what's ringing is only the test alarm. */
+    @Volatile internal var ringingTest = false
+
     internal fun setRinging(v: Boolean) { _ringing.value = v }
 
     @Volatile private var migrated = false
 
     /**
      * Stored in device-protected storage, which Android lets us read after a reboot before you
-     * unlock, so the alarm can be put back straight away. Only the alarm time lives there.
+     * unlock, so the alarm can be put back straight away. Only alarm times live there.
      */
     private fun prefs(context: Context): android.content.SharedPreferences {
         val app = context.applicationContext
@@ -82,8 +102,9 @@ object WakeAlarm {
     fun isUnlocked(context: Context): Boolean =
         context.getSystemService(android.os.UserManager::class.java)?.isUserUnlocked != false
 
-    private fun ringIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
-        context, 61, Intent(context, SleepAlarmReceiver::class.java),
+    private fun ringIntent(context: Context, test: Boolean = false): PendingIntent = PendingIntent.getBroadcast(
+        context, if (test) 68 else 61,
+        Intent(context, SleepAlarmReceiver::class.java).apply { if (test) action = AlarmRingService.ACTION_RING_TEST },
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -93,45 +114,129 @@ object WakeAlarm {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Schedules the alarm for [at]; replaces any earlier one. [test] alarms don't touch sleep tracking. */
-    fun schedule(context: Context, at: Long, test: Boolean = false) {
+    /** The alarm as set on the Sleep screen, or null when it's off. */
+    fun plan(context: Context): AlarmPlan? = AlarmPlan.parse(prefs(context.applicationContext).getString(KEY_PLAN, null))
+
+    /** Turns the alarm on (or off, with null) and has Android hold its next ring. */
+    fun setPlan(context: Context, plan: AlarmPlan?) {
         val app = context.applicationContext
-        prefs(app).edit().putLong(KEY_AT, at).putBoolean(KEY_TEST, test).apply()
+        val p = prefs(app)
+        if (p.getString(KEY_PLAN, null) == plan?.store()) return
+        p.edit().remove(KEY_DONE).apply { if (plan == null) remove(KEY_PLAN) else putString(KEY_PLAN, plan.store()) }.apply()
+        setNext(app)
+    }
+
+    /** Brings the alarm in line with your settings (app start, a change on the Sleep screen, a restored backup). */
+    suspend fun sync(context: Context) {
+        val dao = Graph.dao
+        // The switch used to default to on, but only rang on nights you tracked. If that's how
+        // you've been waking up, keep it on; if you never used it, it stays off.
+        if (dao.setting(Settings.ALARM_ON) == null && dao.allSleeps().any { it.tracked && it.alarmAt != null }) dao.put(Prefs.ALARM_ON, true)
+        setPlan(context, if (dao.get(Prefs.ALARM_ON)) AlarmPlan.of(dao.get(Prefs.ALARM_TIME), dao.get(Prefs.ALARM_DAYS)) else null)
+    }
+
+    /** The first planned ring you haven't dealt with yet; no alarm at all if there's no plan. */
+    private fun setNext(app: Context) {
+        val after = maxOf(System.currentTimeMillis(), prefs(app).getLong(KEY_DONE, 0L))
+        val at = plan(app)?.next(after, ZoneId.systemDefault())
+        if (at != null) schedule(app, at) else cancel(app)
+    }
+
+    /** Schedules the alarm for [at]; replaces any earlier one. */
+    fun schedule(context: Context, at: Long) {
+        val app = context.applicationContext
+        prefs(app).edit().putLong(KEY_AT, at).putLong(KEY_PLANNED, at).apply()
         _next.value = at
         arm(app, at)
     }
 
-    private fun arm(context: Context, at: Long) {
+    /** A one-off test ring. */
+    fun scheduleTest(context: Context, at: Long) {
+        val app = context.applicationContext
+        prefs(app).edit().putLong(KEY_TEST_AT, at).apply()
+        _testAt.value = at
+        arm(app, at, test = true)
+    }
+
+    internal fun snoozeUntil(context: Context, at: Long, test: Boolean) {
+        if (test) return scheduleTest(context, at)
+        val app = context.applicationContext
+        prefs(app).edit().putLong(KEY_PLANNED, plannedAt(app) ?: at).putLong(KEY_AT, at).apply()
+        _next.value = at
+        arm(app, at)
+    }
+
+    private fun arm(context: Context, at: Long, test: Boolean = false) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         try {
-            am.setAlarmClock(AlarmManager.AlarmClockInfo(at, showIntent(context)), ringIntent(context))
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(at, showIntent(context)), ringIntent(context, test))
         } catch (e: SecurityException) {
             // Shouldn't happen (USE_EXACT_ALARM), but never fail silently: fall back to the closest thing.
             ErrorLog.log("ALARM", "Exact alarm not allowed; using a while-idle alarm", e)
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, ringIntent(context))
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, ringIntent(context, test))
         }
     }
 
+    /** Clears the next ring. The plan stays, so this isn't "off": that's [setPlan] with null. */
     fun cancel(context: Context) {
         val app = context.applicationContext
-        prefs(app).edit().remove(KEY_AT).remove(KEY_TEST).apply()
+        prefs(app).edit().remove(KEY_AT).remove(KEY_PLANNED).apply()
         _next.value = null
         app.getSystemService(AlarmManager::class.java)?.cancel(ringIntent(app))
     }
 
-    fun nextAt(context: Context): Long? = prefs(context.applicationContext).getLong(KEY_AT, -1L).takeIf { it > 0 }
-    fun isTest(context: Context): Boolean = prefs(context.applicationContext).getBoolean(KEY_TEST, false)
+    fun cancelTest(context: Context) {
+        val app = context.applicationContext
+        prefs(app).edit().remove(KEY_TEST_AT).apply()
+        _testAt.value = null
+        app.getSystemService(AlarmManager::class.java)?.cancel(ringIntent(app, test = true))
+    }
 
-    /** After a reboot, update or clock change: put the pending alarm back (or ring now if it was missed by < 30 min). */
+    private fun time(context: Context, key: String): Long? = prefs(context.applicationContext).getLong(key, -1L).takeIf { it > 0 }
+    fun nextAt(context: Context): Long? = time(context, KEY_AT)
+    private fun plannedAt(context: Context): Long? = time(context, KEY_PLANNED) ?: nextAt(context)
+    fun isSnoozed(context: Context): Boolean = nextAt(context) != plannedAt(context)
+
+    /**
+     * Does Android really hold the next ring? It only tells us the phone's earliest alarm, so
+     * "nothing" or "a later one" means it doesn't. Puts it back if it's gone missing.
+     */
+    fun held(context: Context): Boolean {
+        val at = nextAt(context) ?: return false
+        fun check() = context.getSystemService(AlarmManager::class.java)?.nextAlarmClock?.let { it.triggerTime <= at } == true
+        if (check()) return true
+        if (at > System.currentTimeMillis()) arm(context.applicationContext, at)
+        return check()
+    }
+
+    /** You've dealt with this ring (turned it off, or it gave up): on to the next planned one. */
+    internal fun done(context: Context) {
+        val app = context.applicationContext
+        plannedAt(app)?.let { prefs(app).edit().putLong(KEY_DONE, it).apply() }
+        setNext(app)
+    }
+
+    /** You stopped tracking before the alarm rang: skip it only if you're up for the day. */
+    fun stoppedTracking(context: Context, bedAt: Long) {
+        val planned = plannedAt(context) ?: return
+        if (isSnoozed(context) || AlarmPlan.upEarly(bedAt, System.currentTimeMillis(), planned)) done(context)
+    }
+
+    /** After a reboot, update or clock change: put the alarm back (or ring now if it was missed by < 30 min). */
     fun restore(context: Context) {
-        val at = nextAt(context) ?: return
+        val app = context.applicationContext
         val now = System.currentTimeMillis()
+        val at = nextAt(app)
         _next.value = at
         when {
-            at > now -> arm(context.applicationContext, at)
-            now - at < 30 * 60_000L -> ringNow(context)
-            else -> cancel(context)
+            at != null && at <= now && now - at < MISSED_MS -> ringNow(app)
+            at != null && at > now && isSnoozed(app) -> arm(app, at)
+            // Worked out again rather than reused, so it follows a new time zone.
+            plan(app) != null -> setNext(app)
+            at != null && at > now -> arm(app, at)
+            at != null -> cancel(app)
         }
+        time(app, KEY_TEST_AT)?.let { if (it > now) scheduleTest(app, it) else cancelTest(app) }
     }
 
     /** Rings immediately (smart wake, or a missed alarm). */
@@ -161,8 +266,9 @@ object WakeAlarm {
 /** Fired by AlarmManager at the alarm time. */
 class SleepAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val action = if (intent.action == AlarmRingService.ACTION_RING_TEST) AlarmRingService.ACTION_RING_TEST else AlarmRingService.ACTION_RING
         try {
-            ContextCompat.startForegroundService(context, Intent(context, AlarmRingService::class.java).setAction(AlarmRingService.ACTION_RING))
+            ContextCompat.startForegroundService(context, Intent(context, AlarmRingService::class.java).setAction(action))
         } catch (e: Exception) {
             ErrorLog.log("ALARM", "Couldn't start the alarm service; showing a plain alarm notification", e)
             AlarmRingService.fallbackNotification(context)
@@ -199,19 +305,27 @@ class AlarmRingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_RING -> ring()
+            ACTION_RING -> ring(test = false)
+            ACTION_RING_TEST -> ring(test = true)
             ACTION_SNOOZE -> {
-                stopSound()
                 val at = System.currentTimeMillis() + WakeAlarm.SNOOZE_MIN * 60_000L
-                WakeAlarm.schedule(this, at, test = WakeAlarm.isTest(this))
+                if (WakeAlarm.ringing.value) WakeAlarm.snoozeUntil(this, at, WakeAlarm.ringingTest)
+                stopSound()
                 finish()
             }
             ACTION_DISMISS -> {
-                val test = WakeAlarm.isTest(this)
+                when {
+                    if (WakeAlarm.ringing.value) WakeAlarm.ringingTest else !WakeAlarm.isSnoozed(this) && WakeAlarm.testAt.value != null ->
+                        WakeAlarm.cancelTest(this)
+                    WakeAlarm.ringing.value || WakeAlarm.isSnoozed(this) -> {
+                        WakeAlarm.done(this)
+                        // Waking up ends the tracked night (a test alarm leaves tracking alone).
+                        if (SleepTracker.state.value != null) SleepTracker.stop(this)
+                    }
+                    // Nothing ringing or snoozed (an old "I'm up" opened again): leave the next alarm alone.
+                    else -> {}
+                }
                 stopSound()
-                WakeAlarm.cancel(this)
-                // Waking up ends the tracked night (a test alarm leaves tracking alone).
-                if (!test && SleepTracker.state.value != null) SleepTracker.stop(this)
                 finish()
             }
             else -> if (!WakeAlarm.ringing.value) stopSelf()
@@ -219,7 +333,7 @@ class AlarmRingService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun ring() {
+    private fun ring(test: Boolean) {
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         try {
             ServiceCompat.startForeground(this, NOTIF_RING, ringNotification(), type)
@@ -227,7 +341,12 @@ class AlarmRingService : Service() {
             ErrorLog.log("ALARM", "Couldn't show the alarm screen", e)
             fallbackNotification(this)
         }
-        if (WakeAlarm.ringing.value || player != null || tone != null) return
+        if (WakeAlarm.ringing.value || player != null || tone != null) {
+            // The real alarm came due while the test was ringing: from here on it's the real one.
+            if (!test) WakeAlarm.ringingTest = false
+            return
+        }
+        WakeAlarm.ringingTest = test
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bear:alarm")
             .apply { acquire(MAX_RING_MS + 60_000L) }
@@ -237,7 +356,10 @@ class AlarmRingService : Service() {
         // "Ringing" means the sound and vibration have actually started.
         WakeAlarm.setRinging(true)
         // Never ring forever (e.g. phone left at home): stop after 30 minutes.
-        handler.postDelayed({ stopSound(); WakeAlarm.cancel(this); finish() }, MAX_RING_MS)
+        handler.postDelayed({
+            if (WakeAlarm.ringingTest) WakeAlarm.cancelTest(this) else WakeAlarm.done(this)
+            stopSound(); finish()
+        }, MAX_RING_MS)
     }
 
     /** If the alarm volume is off or very low, raise it while ringing (restored afterwards). */
@@ -399,6 +521,7 @@ class AlarmRingService : Service() {
 
     companion object {
         const val ACTION_RING = "alarm_ring"
+        const val ACTION_RING_TEST = "alarm_ring_test"
         const val ACTION_SNOOZE = "alarm_snooze"
         const val ACTION_DISMISS = "alarm_dismiss"
         private const val NOTIF_RING = 14

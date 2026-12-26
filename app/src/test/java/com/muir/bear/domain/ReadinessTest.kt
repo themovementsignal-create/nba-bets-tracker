@@ -25,10 +25,10 @@ class ReadinessTest {
         assertEquals("Steady", r.call)
     }
 
-    @Test fun hrvAgainstBaseline() {
-        val base = listOf(60.0, 62.0, 58.0, 61.0, 59.0, 63.0, 60.0)
-        assertEquals(Readiness.Level.POOR, Readiness.hrvSignal(45.0, base)!!.level)
-        assertEquals(Readiness.Level.GOOD, Readiness.hrvSignal(60.0, base)!!.level)
-        assertNull(Readiness.hrvSignal(60.0, base.take(3)))
+    @Test fun hrvCountsByTheWeek() {
+        fun status(level: HrvTrend.Level) = HrvTrend.Status(50.0, 45.0, 56.0, 5, level)
+        assertEquals(Readiness.Level.POOR, Readiness.hrvSignal(status(HrvTrend.Level.LOW)).level)
+        assertEquals("Steady", Readiness.assess(Readiness.Inputs(energy = 4, hrv = status(HrvTrend.Level.LOW)))!!.call)
+        assertEquals("Ready", Readiness.assess(Readiness.Inputs(energy = 4, hrv = status(HrvTrend.Level.NORMAL)))!!.call)
     }
 }

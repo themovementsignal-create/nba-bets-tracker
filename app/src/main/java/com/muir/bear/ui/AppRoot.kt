@@ -1,5 +1,7 @@
 package com.muir.bear.ui
 
+import com.muir.bear.domain.bodyKg
+import androidx.compose.runtime.CompositionLocalProvider
 import com.muir.bear.data.Prefs
 import com.muir.bear.data.get
 import androidx.activity.compose.BackHandler
@@ -123,6 +125,12 @@ class Nav {
 
 @Composable
 fun AppRoot() {
+    val weights by remember { Graph.dao.bodyweights() }.collectAsState(initial = emptyList())
+    CompositionLocalProvider(LocalBodyKg provides bodyKg(weights.map { it.kg })) { AppContent() }
+}
+
+@Composable
+private fun AppContent() {
     val nav = remember { Nav() }
     var tabIndex by rememberSaveable { mutableStateOf(0) }
 

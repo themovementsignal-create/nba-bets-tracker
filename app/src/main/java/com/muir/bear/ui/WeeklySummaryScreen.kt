@@ -32,9 +32,11 @@ import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Dashboard
+import com.muir.bear.domain.HrvTrend
 import com.muir.bear.domain.Insights
+import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Muscles
-import com.muir.bear.domain.Rpe
+import com.muir.bear.domain.setScore
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -44,6 +46,7 @@ private data class Section(val title: String, val lines: List<String>)
 
 @Composable
 fun WeeklySummaryScreen(nav: Nav) {
+    val bodyKg = LocalBodyKg.current
     val context = LocalContext.current
     val dao = Graph.dao
     val summaries by dao.workoutSummaries().collectAsState(initial = emptyList())
@@ -76,15 +79,15 @@ fun WeeklySummaryScreen(nav: Nav) {
 
     val sections = buildList {
         // Training
-        val strength = summaries.map { it.workout }.filter { it.endedAt != null }
+        val strength = summaries.filter { it.workout.endedAt != null }
         val sport = activities.filter { it.type == SessionType.CONDITIONING || it.type == SessionType.BASKETBALL }
-        val sw = strength.filter { inWeek(it.startedAt.toLocalDate().toEpochDay()) }
+        val sw = strength.filter { inWeek(it.workout.startedAt.toLocalDate().toEpochDay()) }
         val cw = sport.filter { inWeek(it.startedAt.toLocalDate().toEpochDay()) }
         val loads = trainingLoads(strength, activities)
         val load = loads.filter { inWeek(it.first) }.sumOf { it.second }
         val prevLoad = loads.filter { inPrev(it.first) }.sumOf { it.second }
-        val minutes = sw.sumOf { ((it.endedAt!! - it.startedAt) / 60_000).toInt() } + cw.sumOf { it.durationMin }
-        val loadDays = Insights.fitnessFatigue(loads, to)
+        val minutes = sw.sumOf { it.minutes } + cw.sumOf { it.durationMin }
+        val loadDays = Insights.fitnessFatigue(loads, to).let { if (to == today()) Insights.carriedInto(it, to) else it }
         add(Section("Training", buildList {
             add("${sw.size} strength ${if (sw.size == 1) "session" else "sessions"}, ${cw.size} conditioning, $minutes min in all.")
             if (prevLoad > 0) add("Load ${load.roundToInt()} (${"%+d".format(((load - prevLoad) / prevLoad * 100).roundToInt())}% vs the week before).")
@@ -92,15 +95,15 @@ fun WeeklySummaryScreen(nav: Nav) {
             if (Insights.formRatio(loadDays) != null) add("By the end of the week: ${Insights.formLabel(loadDays).lowercase()}.")
         }))
 
-        // Strength: best e1RM this week vs everything before it
+        // Strength: best set this week vs everything before it, on the same score as the PR trophies.
         val working = sets.filter { s ->
             s.completed && !s.isWarmup && (s.weightKg ?: 0.0) > 0 && (s.reps ?: 0) > 0 &&
                 exercises[s.exerciseId]?.type == ExerciseType.WEIGHT_REPS && workouts[s.workoutId]?.endedAt != null
         }
         fun dayOf(s: WorkoutSet) = workouts.getValue(s.workoutId).startedAt.toLocalDate().toEpochDay()
         val lifts = working.filter { inWeek(dayOf(it)) }.groupBy { it.exerciseId }.mapNotNull { (id, ws) ->
-            val best = ws.maxOf { Rpe.e1rm(it.weightKg!!, it.reps!!, it.rpe) }
-            val before = working.filter { it.exerciseId == id && dayOf(it) < from }.maxOfOrNull { Rpe.e1rm(it.weightKg!!, it.reps!!, it.rpe) }
+            val best = ws.maxOf { setScore(ExerciseType.WEIGHT_REPS, it, bodyKg) }
+            val before = working.filter { it.exerciseId == id && dayOf(it) < from }.maxOfOrNull { setScore(ExerciseType.WEIGHT_REPS, it, bodyKg) }
             val name = exercises[id]?.name ?: return@mapNotNull null
             when {
                 before == null -> "$name: first time, est. 1RM ${(best * 2).roundToInt() / 2.0} kg"
@@ -111,8 +114,7 @@ fun WeeklySummaryScreen(nav: Nav) {
         if (lifts.isNotEmpty()) add(Section("Progress", lifts))
 
         // Volume gaps
-        val vol = working.plus(sets.filter { it.completed && exercises[it.exerciseId]?.type == ExerciseType.BODYWEIGHT && workouts[it.workoutId]?.endedAt != null })
-            .map { s -> exercises.getValue(s.exerciseId).let { e -> Insights.SetForVolume(dayOf(s), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.isWarmup) } }
+        val vol = volumeSets(sets, exercises, workouts)
         val week = Insights.setsPerMuscle(vol, from, to)
         val before = Insights.setsPerMuscle(vol, from - 28, from - 1)
         val top = week.entries.sortedByDescending { it.value }.take(4).map { "${Muscles.label(it.key)} ${Calc.fmt(Calc.round2(it.value))}" }
@@ -123,19 +125,21 @@ fun WeeklySummaryScreen(nav: Nav) {
         }))
 
         // Recovery
-        val offset = ZoneId.systemDefault().rules.getOffset(java.time.Instant.now()).totalSeconds / 60
-        val nights = sleeps.filter { it.wakeAt != null && inWeek(it.wakeAt.toLocalDate().toEpochDay()) }.map { Insights.Night(it.bedAt, it.wakeAt!!) }
-        val st = Insights.sleepStats(nights, sleepNeed, 7, offset)
+        val st = Insights.sleepStats(SleepNights.of(sleeps, ZoneId.systemDefault()), sleepNeed, from + 6)
         val hrvWeek = hrv.filter { inWeek(it.at.toLocalDate().toEpochDay()) }
         val hrvPrev = hrv.filter { inPrev(it.at.toLocalDate().toEpochDay()) }
         add(Section("Recovery", buildList {
-            if (st != null) add("Sleep: %.1f h a night over %d %s, %.1f h short of your %s h need.".format(st.avgHours, st.nights, if (st.nights == 1) "night" else "nights", st.debtHours, Calc.fmt(sleepNeed)))
+            if (st != null) {
+                val short = if (st.debtHours < 0.05) "meeting" else "%.1f h short of".format(st.debtHours)
+                add("Sleep: %.1f h a night over %d %s, $short your %s h need.".format(st.avgHours, st.nights, if (st.nights == 1) "night" else "nights", Calc.fmt(sleepNeed)))
+            }
             else add("No sleep logged.")
             if (hrvWeek.isNotEmpty()) {
-                val avg = hrvWeek.map { it.rmssdMs }.average()
+                val avg = HrvTrend.average(hrvWeek.map { it.forTrend() })
                 val rhr = hrvWeek.map { it.heartRate }.average()
-                add("HRV ${avg.roundToInt()} ms, resting HR ${rhr.roundToInt()} bpm (${hrvWeek.size} readings)" +
-                    (if (hrvPrev.isNotEmpty()) ", ${"%+d".format((avg - hrvPrev.map { it.rmssdMs }.average()).roundToInt())} ms vs the week before." else "."))
+                val prev = HrvTrend.average(hrvPrev.map { it.forTrend() })
+                add((avg?.let { "HRV ${it.roundToInt()} ms, resting" } ?: "Resting") + " HR ${rhr.roundToInt()} bpm (${hrvWeek.size} readings)" +
+                    (if (avg != null && prev != null) ", ${"%+d".format((avg - prev).roundToInt())} ms vs the week before." else "."))
             }
             val nig = niggles.filter { inWeek(it.at.toLocalDate().toEpochDay()) && it.severity >= 3 }.distinctBy { it.region + it.side }
             if (nig.isNotEmpty()) add("Niggles: " + nig.joinToString(", ") { "${if (it.side == "Centre") "" else it.side.lowercase() + " "}${it.region.lowercase()} ${it.severity}/10" } + ".")

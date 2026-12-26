@@ -1,8 +1,5 @@
 package com.muir.bear.domain
 
-import kotlin.math.ln
-import kotlin.math.sqrt
-
 /**
  * A plain daily readiness call built from simple, explainable signals. Each signal is good,
  * neutral or poor, with its reason; the result is never a made-up score.
@@ -11,8 +8,7 @@ import kotlin.math.sqrt
  *  - Morning check-in (energy, soreness).
  *  - Form from the fitness/fatigue model.
  *  - Active niggles.
- *  - HRV (when measured): today's ln(rMSSD) vs your 30-day baseline, in standard deviations
- *    (the approach used in HRV-guided training studies, e.g. Plews et al.).
+ *  - HRV (when measured): this week's average against your normal range ([HrvTrend]).
  */
 object Readiness {
     enum class Level { GOOD, NEUTRAL, POOR }
@@ -25,10 +21,9 @@ object Readiness {
         val debtHours: Double? = null,
         val energy: Int? = null,
         val soreness: Int? = null,
-        val formRatio: Double? = null,
+        val form: Insights.Form? = null,
         val niggles: List<Pair<String, Int>> = emptyList(),
-        val hrvToday: Double? = null,
-        val hrvBaseline: List<Double> = emptyList(),
+        val hrv: HrvTrend.Status? = null,
     )
 
     fun median(xs: List<Double>): Double? = if (xs.isEmpty()) null else xs.sorted().let { s ->
@@ -55,30 +50,20 @@ object Readiness {
             }
         }
         i.soreness?.let { s -> if (s >= 4) out += Signal(Level.POOR, "Soreness $s/5") else if (s <= 2) out += Signal(Level.GOOD, "Little soreness ($s/5)") }
-        i.formRatio?.let { r ->
-            when {
-                r < -0.3 -> out += Signal(Level.POOR, "Heavy recent training load")
-                r > 0.15 -> out += Signal(Level.GOOD, "Fatigue has cleared")
-            }
+        when (i.form) {
+            Insights.Form.HEAVY -> out += Signal(Level.POOR, "Heavy recent training load")
+            Insights.Form.FRESH -> out += Signal(Level.GOOD, "Fatigue has cleared")
+            else -> {}
         }
         i.niggles.filter { it.second >= 5 }.forEach { (where, sev) -> out += Signal(Level.POOR, "$where niggle $sev/10") }
-        hrvSignal(i.hrvToday, i.hrvBaseline)?.let { out += it }
+        i.hrv?.let { out += hrvSignal(it) }
         return out
     }
 
-    /** HRV vs baseline: needs 5+ earlier readings. Below mean − 1 SD of ln(rMSSD) is poor. */
-    fun hrvSignal(today: Double?, baseline: List<Double>): Signal? {
-        if (today == null || today <= 0 || baseline.size < 5) return null
-        val logs = baseline.filter { it > 0 }.map { ln(it) }
-        if (logs.size < 5) return null
-        val mean = logs.average()
-        val sd = sqrt(logs.sumOf { (it - mean) * (it - mean) } / (logs.size - 1)).coerceAtLeast(0.05)
-        val z = (ln(today) - mean) / sd
-        return when {
-            z < -1.0 -> Signal(Level.POOR, "HRV below your normal range")
-            z > 1.0 -> Signal(Level.NEUTRAL, "HRV unusually high (can follow hard days)")
-            else -> Signal(Level.GOOD, "HRV in your normal range")
-        }
+    fun hrvSignal(s: HrvTrend.Status): Signal = when (s.level) {
+        HrvTrend.Level.LOW -> Signal(Level.POOR, "HRV this week is below your normal")
+        HrvTrend.Level.HIGH -> Signal(Level.NEUTRAL, "HRV this week is above your normal")
+        HrvTrend.Level.NORMAL -> Signal(Level.GOOD, "HRV this week is in your normal range")
     }
 
     fun assess(i: Inputs): Result? {

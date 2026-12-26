@@ -54,6 +54,31 @@ class PpgTest {
         assertTrue(r.beats in 115..122)
     }
 
+    /** Typical and worst-in-ten error of RMSSD over 60 recordings, as a share of the true value. */
+    private fun errors(rmssd: Double, knocks: Int): Pair<Double, Double> {
+        val e = (1..60).mapNotNull { seed ->
+            val (t, v, truth) = FakePulse.resting(rmssd, knocks, seed)
+            Ppg.analyze(t, v)?.takeIf { it.quality != Ppg.Quality.POOR }?.let { kotlin.math.abs(it.rmssdMs / truth - 1) }
+        }.sorted()
+        assertTrue("only ${e.size} readings", e.size >= 45)
+        return e[e.size / 2] to e[e.size * 9 / 10]
+    }
+
+    @Test fun rmssdIsRightOnAStillFinger() {
+        for (truth in listOf(25.0, 45.0, 70.0)) {
+            val (typical, worst) = errors(truth, knocks = 0)
+            assertTrue("$truth ms: $typical, $worst", typical < 0.10 && worst < 0.20)
+        }
+    }
+
+    @Test fun smallMovementsBarelyInflateRmssd() {
+        // Five knocks a minute. Low values suffer most: noise adds, and there's less to add it to.
+        for ((truth, limit) in listOf(25.0 to 0.36, 45.0 to 0.16, 70.0 to 0.09)) {
+            val (typical, worst) = errors(truth, knocks = 5)
+            assertTrue("$truth ms: $typical, $worst", typical < limit / 2 && worst < limit)
+        }
+    }
+
     @Test fun fasterHeart() {
         val (t, v, _) = synth(meanRr = 700.0, swing = 10.0, seconds = 60.0, noise = 0.4, seed = 3)
         assertEquals(60_000.0 / 700, Ppg.analyze(t, v)!!.heartRate, 3.0)

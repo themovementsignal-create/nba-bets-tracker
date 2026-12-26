@@ -2,6 +2,7 @@
 
 package com.muir.bear.ui
 
+import com.muir.bear.domain.bodyKg
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.TextButton
@@ -47,15 +48,23 @@ import com.muir.bear.data.SessionType
 import com.muir.bear.data.Settings
 import com.muir.bear.data.TemplateKind
 import com.muir.bear.domain.BlockReport
+import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.ProgramReview
 import com.muir.bear.io.DataIO
+import com.muir.bear.domain.HrvTrend
+import com.muir.bear.domain.Strength
+import com.muir.bear.domain.TrainingLoad
+import com.muir.bear.data.ExerciseType
+import com.muir.bear.data.Exercise
+import com.muir.bear.data.WorkoutSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Training report for a period (this block, or the last 4/6/8/12 weeks), as text to share with
@@ -223,6 +232,12 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
     val to = end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
     val workouts = dao.finishedWorkoutsBetween(from, to)
     val setsByWorkout = dao.completedSetsBetween(from, to).groupBy { it.workoutId }
+    // Lifts rated in every session of the period are compared with the reps left counted; the rest on reps alone.
+    val rated = setsByWorkout.values.flatten().filter { !it.isWarmup && exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
+        .groupBy { it.exerciseId }.filterValues { l -> l.groupBy { it.workoutId }.values.all { s -> s.any { it.rpe != null } } }.keys
+    val bodyKg = bodyKg(dao.allBodyweights().asReversed().map { it.kg })
+    fun score(e: Exercise, s: WorkoutSet) =
+        if (e.id in rated) Strength.e1rm(s.weightKg ?: 0.0, s.reps ?: 0, s.rpe) else setScore(e.type, s, bodyKg)
     val sessions = workouts.sortedBy { it.startedAt }.map { w ->
         val done = setsByWorkout[w.id].orEmpty().sortedWith(compareBy({ it.exerciseOrder }, { it.setIndex }))
             .groupBy { it.exerciseOrder to it.exerciseId }
@@ -233,13 +248,13 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
                     type = e.type,
                     muscles = Calc.tags(e.muscles).toList(),
                     secondary = Calc.tags(e.secondaryMuscles).toList(),
-                    sets = sets.map { s -> BlockReport.DoneSet(describeSet(e.type, s), setScore(e.type, s), s.rpe, s.isWarmup, s.kind) },
+                    sets = sets.map { s -> BlockReport.DoneSet(describeSet(e.type, s), score(e, s), s.rpe, s.isWarmup, s.kind) },
                 )
             }
         BlockReport.Session(
             day = w.startedAt.toLocalDate(),
             name = w.name,
-            minutes = w.endedAt?.let { ((it - w.startedAt) / 60_000).toInt() },
+            minutes = w.endedAt?.let { end -> TrainingLoad.minutes(w.startedAt, end, setsByWorkout[w.id].orEmpty().mapNotNull { it.completedAt }.maxOrNull()) },
             rpe = w.rpe,
             notes = w.notes,
             exercises = done,
@@ -258,8 +273,7 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
         BlockReport.Other(s.at.toLocalDate(), SessionType.label(SessionType.SAUNA), s.rounds * s.minutesPerRound, null, "${s.rounds} × ${s.minutesPerRound} min at ${s.tempC} °C$cold")
     }
 
-    val sleep = dao.allSleeps().filter { it.wakeAt != null && it.wakeAt - it.bedAt >= 3_600_000L }
-        .map { it.wakeAt!!.toLocalDate() to (it.wakeAt - it.bedAt) / 3_600_000.0 }
+    val sleep = SleepNights.of(dao.allSleeps(), ZoneId.systemDefault()).map { LocalDate.ofEpochDay(it.day) to it.hours }
     val proteins = dao.allProteins().groupBy { LocalDate.ofEpochDay(it.day) }.map { (d, l) -> d to l.sumOf { it.grams } }
 
     return BlockReport.Input(
@@ -269,7 +283,7 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
             sessions = sessions,
             other = other,
             sleepHours = sleep,
-            hrv = dao.allHrv().map { it.at.toLocalDate() to it.rmssdMs },
+            hrv = HrvTrend.daily(dao.allHrv().map { it.forTrend() }).map { (day, ln) -> LocalDate.ofEpochDay(day) to kotlin.math.exp(ln) }.sortedBy { it.first },
             bodyweight = dao.allBodyweights().map { LocalDate.ofEpochDay(it.day) to it.kg },
             bodyweightTarget = dao.get(Prefs.BODYWEIGHT_TARGET),
             checkIns = dao.allCheckIns().map { BlockReport.CheckIn(LocalDate.ofEpochDay(it.day), it.sleep, it.soreness, it.energy) },

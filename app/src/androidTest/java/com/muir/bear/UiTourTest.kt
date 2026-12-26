@@ -260,6 +260,9 @@ class UiTourTest {
             waitFor("Wake me at")
             shot("sleep-alarm-time-picker")
             tapInDialog("Set alarm")
+            // Set there and then, tracking or not, and the screen says when it will ring.
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Set: rings", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            shot("sleep-alarm-set")
             waitFor("Alarm sound")
             scrollTo("🌙 Start sleep tracking") // below the fold now the alarm card has more settings
             tap("🌙 Start sleep tracking")
@@ -277,13 +280,16 @@ class UiTourTest {
             waitFor("Good morning — how did you sleep?")
             shot("sleep-morning")
             tap("See last night ›")
-            waitFor("Sleep stages (estimated)")
+            waitFor("Awake in all")
             shot("sleep-night-detail")
             back()
             waitFor("Good morning — how did you sleep?")
             compose.onAllNodesWithText("4")[0].performClick()
             compose.waitForIdle()
             shot("sleep-rated")
+            // Stopped after two minutes, so the alarm is still on. Off now, so it can't ring mid-tour.
+            compose.onNodeWithTag("alarmSwitch").performClick()
+            compose.waitUntil(10_000) { com.muir.bear.sleep.WakeAlarm.nextAt(compose.activity) == null }
         }
         openFromMore("Morning HRV", "hrv") {
             tap("Tips")

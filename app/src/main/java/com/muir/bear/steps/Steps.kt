@@ -15,10 +15,11 @@ import com.muir.bear.ErrorLog
 import com.muir.bear.Graph
 import com.muir.bear.data.DailySteps
 import com.muir.bear.data.Setting
+import com.muir.bear.domain.StepDay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -29,24 +30,28 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object Steps {
     private const val LAST_COUNTER = "steps_last_counter"
+    private const val LAST_AT = "steps_last_at"
     private val mutex = Mutex()
     private var listener: SensorEventListener? = null
 
     fun available(context: Context): Boolean =
         context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null
 
-    /** Records a counter reading: the difference since the last reading is added to today. */
+    /** Records a counter reading: the difference since the last reading is added to its day (see [StepDay]). */
     suspend fun record(counter: Long) = mutex.withLock {
         val dao = Graph.dao
         val last = dao.setting(LAST_COUNTER)?.toLongOrNull()
+        val now = System.currentTimeMillis()
+        val lastAt = dao.setting(LAST_AT)?.toLongOrNull()
         dao.putSetting(Setting(LAST_COUNTER, counter.toString()))
+        dao.putSetting(Setting(LAST_AT, now.toString()))
         if (last == null) return@withLock
         // A lower reading means the phone restarted and the counter began again from zero.
         val delta = if (counter >= last) counter - last else counter
         if (delta <= 0 || delta > 100_000) return@withLock
-        val today = LocalDate.now().toEpochDay()
-        val current = dao.stepsOn(today)?.steps ?: 0
-        dao.upsertSteps(DailySteps(today, current + delta.toInt()))
+        val day = StepDay.of(lastAt, now, ZoneId.systemDefault())
+        val current = dao.stepsOn(day)?.steps ?: 0
+        dao.upsertSteps(DailySteps(day, current + delta.toInt()))
     }
 
     /** Listen while the app is open, so the count on screen is live. */
@@ -123,8 +128,7 @@ object Steps {
     /** Schedules a reading at 23:58 each night (inexact, battery friendly). */
     fun scheduleNightly(context: Context) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val at = LocalDate.now().atTime(23, 58).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            .let { if (it < System.currentTimeMillis()) it + 86_400_000L else it }
+        val at = StepDay.nextReading(LocalDateTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val pi = PendingIntent.getBroadcast(
             context, 41, Intent(context, StepsAlarmReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

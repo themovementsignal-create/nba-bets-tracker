@@ -77,8 +77,9 @@ import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
-import com.muir.bear.domain.Rpe
 import com.muir.bear.timer.RestTimer
+import com.muir.bear.domain.Strength
+import com.muir.bear.domain.setVolume
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -86,6 +87,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun WorkoutScreen(workoutId: Long, nav: Nav) {
+    val bodyKg = LocalBodyKg.current
     val dao = Graph.dao
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -112,11 +114,11 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
     var bestBefore by remember { mutableStateOf<Map<Long, Double>>(emptyMap()) }
     // Effort-adjusted 1RM from the most recent session (last 6 weeks) where sets had an RPE.
     var formE1rm by remember { mutableStateOf<Map<Long, Double>>(emptyMap()) }
-    LaunchedEffect(exerciseIds, allExercises.size) {
+    LaunchedEffect(exerciseIds, allExercises.size, bodyKg) {
         val history = exerciseIds.associateWith { dao.history(it, workoutId) }
         bestBefore = exerciseIds.associateWith { id ->
             val type = allExercises[id]?.type ?: ExerciseType.WEIGHT_REPS
-            history[id].orEmpty().filter { !it.set.isWarmup }.maxOfOrNull { setScore(type, it.set) } ?: 0.0
+            history[id].orEmpty().filter { !it.set.isWarmup }.maxOfOrNull { setScore(type, it.set, bodyKg) } ?: 0.0
         }
         val since = System.currentTimeMillis() - 42 * 86_400_000L
         formE1rm = exerciseIds.mapNotNull { id ->
@@ -125,7 +127,7 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
                 it.startedAt >= since && !it.set.isWarmup && it.set.rpe != null && (it.set.weightKg ?: 0.0) > 0 && (it.set.reps ?: 0) > 0
             }
             val last = rated.firstOrNull()?.set?.workoutId ?: return@mapNotNull null
-            val e1rm = rated.filter { it.set.workoutId == last }.maxOf { Rpe.e1rm(it.set.weightKg!!, it.set.reps!!, it.set.rpe) }
+            val e1rm = rated.filter { it.set.workoutId == last }.maxOf { Strength.e1rm(it.set.weightKg!!, it.set.reps!!, it.set.rpe) }
             id to e1rm
         }.toMap()
     }
@@ -516,7 +518,7 @@ private fun ExerciseBlock(
             val reps = sets.firstOrNull { !it.isWarmup && !it.completed }?.let { s ->
                 targetPlaceholder(s.target).toDoubleOrNull()?.toInt()
             } ?: previous.firstOrNull()?.reps
-            val load = reps?.let { Rpe.suggestedLoad(formE1rm, it, 8.0) }
+            val load = reps?.let { Strength.suggestedLoad(formE1rm, it, 8.0) }
             if (reps != null && load != null && load > 0) {
                 Text(
                     "Suggested: ${Calc.fmt(load)} kg × $reps @ 8",
@@ -586,15 +588,16 @@ private fun ExerciseBlock(
 /** A finished exercise, folded to one line: what you did and how it compares with last time. */
 @Composable
 private fun FoldedExercise(exercise: Exercise, sets: List<WorkoutSet>, previous: List<WorkoutSet>, onOpen: () -> Unit) {
+    val bodyKg = LocalBodyKg.current
     val type = exercise.type
     val working = sets.filter { !it.isWarmup }
-    val top = working.maxByOrNull { setScore(type, it) }
-    val prevTop = previous.filter { !it.isWarmup }.maxByOrNull { setScore(type, it) }
+    val top = working.maxByOrNull { setScore(type, it, bodyKg) }
+    val prevTop = previous.filter { !it.isWarmup }.maxByOrNull { setScore(type, it, bodyKg) }
     val change = when {
         top == null || prevTop == null -> null
         type == ExerciseType.WEIGHT_REPS && (top.weightKg ?: 0.0) > (prevTop.weightKg ?: 0.0) -> "▲ ${Calc.fmt(Calc.round2((top.weightKg ?: 0.0) - (prevTop.weightKg ?: 0.0)))} kg on last time"
-        setScore(type, top) > setScore(type, prevTop) + 1e-9 -> "▲ on last time"
-        setScore(type, top) < setScore(type, prevTop) - 1e-9 -> "lighter than last time"
+        setScore(type, top, bodyKg) > setScore(type, prevTop, bodyKg) + 1e-9 -> "▲ on last time"
+        setScore(type, top, bodyKg) < setScore(type, prevTop, bodyKg) - 1e-9 -> "lighter than last time"
         else -> "same as last time"
     }
     val primary = MaterialTheme.colorScheme.primary

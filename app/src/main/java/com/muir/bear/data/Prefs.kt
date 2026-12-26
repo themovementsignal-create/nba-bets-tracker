@@ -66,7 +66,9 @@ object Prefs {
     val PROGRAM_REVIEW_WEEKS = OptionalIntPref(Settings.PROGRAM_REVIEW_WEEKS)
     val PROGRAM_REVIEW_SNOOZE = OptionalLongPref(Settings.PROGRAM_REVIEW_SNOOZE)
     val ALARM_TIME = TextPref(Settings.ALARM_TIME, "06:30")
-    val ALARM_ON = BoolPref(Settings.ALARM_ON, true)
+    /** Off until you set it: on means Android really is holding an alarm (WakeAlarm.sync). */
+    val ALARM_ON = BoolPref(Settings.ALARM_ON, false)
+    val ALARM_DAYS = TextPref(Settings.ALARM_DAYS, "1234567")
     val ALARM_WINDOW = IntPref(Settings.ALARM_WINDOW, 30)
     val SNORE_ON = BoolPref(Settings.SNORE_ON, true)
     val MORNING_AFTER_ALARM = BoolPref(Settings.MORNING_AFTER_ALARM, true)

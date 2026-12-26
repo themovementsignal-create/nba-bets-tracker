@@ -15,7 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.muir.bear.ErrorLog
 import com.muir.bear.data.Settings
+import com.muir.bear.domain.Backups
 import com.muir.bear.io.DataIO
+import com.muir.bear.sleep.SleepTracker
+import com.muir.bear.sleep.WakeAlarm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,9 +109,18 @@ fun DataScreen(nav: Nav) {
                 BigButton("Restore from backup file…", secondary = true, enabled = !busy, onClick = { pickRestore.launch(arrayOf("application/json", "text/*", "*/*")) })
                 if (autoBackups.isNotEmpty()) {
                     Gap(8)
-                    Muted("Automatic daily backups on this phone (also included in Android's own backup):")
-                    autoBackups.take(5).forEach { f ->
-                        TextButton(onClick = { pendingRestore = f.readText() }) { Text("Restore ${f.name}") }
+                    Muted("Daily backups on this phone (also in Android's own backup). Tap one to restore it:")
+                    autoBackups.forEach { f ->
+                        val before = f.name.startsWith(Backups.BEFORE_RESTORE)
+                        TextButton(enabled = !busy, onClick = {
+                            scope.launch {
+                                pendingRestore = try { withContext(Dispatchers.IO) { DataIO.readBackup(f) } } catch (e: Exception) {
+                                    ErrorLog.log("DATA", "Couldn't read ${f.name}", e); message = "Couldn't read that backup."; null
+                                }
+                            }
+                        }) {
+                            Text((if (before) "Undo the last restore: " else "") + "${fmtDateTime(f.lastModified())} (${"%.1f".format(f.length() / 1_048_576.0)} MB)")
+                        }
                     }
                 }
             }
@@ -120,10 +132,10 @@ fun DataScreen(nav: Nav) {
     pendingRestore?.let { text ->
         ConfirmDialog("Replace all data?", "Everything currently in the app will be replaced by this backup.", confirm = "Restore", onConfirm = {
             run("Restore") {
-                DataIO.autoBackupIfDue(context)
-                val dir = java.io.File(context.filesDir, "backups").apply { mkdirs() }
-                java.io.File(dir, "before-restore-${System.currentTimeMillis()}.json").writeText(DataIO.backupJson())
+                DataIO.backupBeforeRestore(context)
                 val r = DataIO.restoreJson(text)
+                WakeAlarm.sync(context) // the backup has its own alarm settings
+                SleepTracker.remeasureNights()
                 "Restored ${r.rows} rows across ${r.tables} tables."
             }
         }, onDismiss = { pendingRestore = null })

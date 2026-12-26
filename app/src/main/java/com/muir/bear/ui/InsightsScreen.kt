@@ -27,23 +27,37 @@ import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.SessionType
 import com.muir.bear.data.Settings
 import com.muir.bear.data.Workout
+import com.muir.bear.data.WorkoutSummary
 import com.muir.bear.data.WorkoutSet
+import com.muir.bear.domain.HrvTrend
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Insights
+import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Muscles
-import com.muir.bear.domain.Rpe
+import com.muir.bear.domain.Strength
+import com.muir.bear.domain.TrainingLoad
+import com.muir.bear.domain.asLift
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
-/** Daily training load (session RPE × minutes) from finished workouts and conditioning sessions. */
-fun trainingLoads(finished: List<Workout>, activities: List<Activity>): List<Pair<Long, Double>> =
-    finished.mapNotNull { w ->
-        val rpe = w.rpe ?: return@mapNotNull null
-        val end = w.endedAt ?: return@mapNotNull null
-        w.startedAt.toLocalDate().toEpochDay() to rpe * (end - w.startedAt) / 60_000.0
-    } + activities
-        .filter { it.type == SessionType.BASKETBALL || it.type == SessionType.CONDITIONING }
-        .mapNotNull { a -> a.rpe?.let { a.startedAt.toLocalDate().toEpochDay() to (it * a.durationMin).toDouble() } }
+/** Training load per session (session RPE × minutes) from finished workouts and conditioning sessions. */
+fun trainingLoads(finished: List<WorkoutSummary>, activities: List<Activity>): List<Pair<Long, Double>> = TrainingLoad.daily(
+    finished.filter { it.workout.endedAt != null }
+        .map { TrainingLoad.Session(it.workout.startedAt.toLocalDate().toEpochDay(), it.minutes, it.workout.rpe) } +
+        activities.filter { it.type == SessionType.BASKETBALL || it.type == SessionType.CONDITIONING }
+            .map { TrainingLoad.Session(it.startedAt.toLocalDate().toEpochDay(), it.durationMin, it.rpe) },
+)
+
+/** Every ticked set of a finished workout, with the muscles it worked: what "hard sets" are counted from, on every screen. */
+fun volumeSets(sets: List<WorkoutSet>, exercises: Map<Long, Exercise>, workouts: Map<Long, Workout>): List<Insights.SetForVolume> =
+    sets.mapNotNull { s ->
+        val w = workouts[s.workoutId] ?: return@mapNotNull null
+        val e = exercises[s.exerciseId] ?: return@mapNotNull null
+        if (!s.completed || w.endedAt == null) return@mapNotNull null
+        Insights.SetForVolume(
+            w.startedAt.toLocalDate().toEpochDay(), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.isWarmup,
+        )
+    }
 
 /** Everything the Insights screen needs from the database, loaded once when it opens. */
 private class InsightData(
@@ -71,13 +85,14 @@ fun InsightsScreen(nav: Nav) {
 
         // ---------- Fitness and fatigue ----------
         item {
-            val days = Insights.fitnessFatigue(trainingLoads(summaries.map { it.workout }, activities), today)
+            val days = Insights.fitnessFatigue(trainingLoads(summaries, activities), today)
             SectionCard("Fitness and fatigue") {
+                val into = Insights.carriedInto(days, today)
                 val last = days.lastOrNull()
                 if (last == null) {
                     Muted("Finish a workout with a session RPE to start this.")
                 } else {
-                    Text(Insights.formLabel(days), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(Insights.formLabel(into), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Gap(4)
                     val shown = days.filter { it.day > today - 56 }
                     LineChart(
@@ -91,8 +106,8 @@ fun InsightsScreen(nav: Nav) {
                     Gap(4)
                     StatLine("Fitness (6-week trend)", last.fitness.roundToInt().toString(), MaterialTheme.colorScheme.primary)
                     StatLine("Fatigue (last week or so)", last.fatigue.roundToInt().toString())
-                    StatLine("Form (fitness − fatigue)", last.form.roundToInt().toString())
-                    HowItWorks { Muted("Load = session RPE × minutes. Fitness builds and fades slowly; fatigue rises and clears within days. Banister's model, as used by TrainingPeaks.") }
+                    into.lastOrNull()?.let { StatLine("Form going into today", "%+d".format(it.form.roundToInt())) }
+                    HowItWorks { Muted("Load = session RPE × minutes. Fitness is your average over about six weeks, fatigue over about one; form is the gap between them at the start of the day. Banister's model, as used by TrainingPeaks. It only sees load, so trust how you feel over it. A session you didn't rate gets your usual rating.") }
                 }
             }
         }
@@ -104,14 +119,7 @@ fun InsightsScreen(nav: Nav) {
                 if (d == null) {
                     Muted("Loading…")
                 } else {
-                    val volumeSets = d.sets.mapNotNull { s ->
-                        val w = d.workouts[s.workoutId] ?: return@mapNotNull null
-                        val e = d.exercises[s.exerciseId] ?: return@mapNotNull null
-                        if (!s.completed || w.endedAt == null) return@mapNotNull null
-                        Insights.SetForVolume(
-                            w.startedAt.toLocalDate().toEpochDay(), Calc.tags(e.muscles).toList(), Calc.tags(e.secondaryMuscles).toList(), s.rpe, s.isWarmup,
-                        )
-                    }
+                    val volumeSets = volumeSets(d.sets, d.exercises, d.workouts)
                     val weekStart = Calc.mondayOf(java.time.LocalDate.now()).toEpochDay()
                     val thisWeek = Insights.setsPerMuscle(volumeSets, weekStart, today)
                     val fourWeeks = Insights.setsPerMuscle(volumeSets, weekStart - 28, weekStart - 1).mapValues { it.value / 4 }
@@ -138,6 +146,12 @@ fun InsightsScreen(nav: Nav) {
                         }
                         Gap(4)
                         Muted("About 10–20 hard sets a week per muscle builds it; fewer maintains.")
+                        // Lifts Bear can't place, so nothing goes missing without saying so.
+                        val untagged = d.sets.filter { it.completed && (d.workouts[it.workoutId]?.startedAt ?: 0) > System.currentTimeMillis() - 28 * 86_400_000L }
+                            .mapNotNull { d.exercises[it.exerciseId] }.distinct().filter { it.muscles.isBlank() && !Muscles.isNotStrength(it.name) }
+                        if (untagged.isNotEmpty()) {
+                            Muted("Not counted, as Bear doesn't know what they work: ${untagged.joinToString(", ") { it.name }}. Edit the exercise to add its muscles.")
+                        }
                         HowItWorks { Muted("Hard sets are working sets at RPE 7+ (or not rated). Main muscle counts 1, a muscle that also works counts ½. The bar is full at 20.") }
                     }
                 }
@@ -147,20 +161,19 @@ fun InsightsScreen(nav: Nav) {
         // ---------- Sleep ----------
         item {
             SectionCard("Sleep") {
-                val offset = ZoneId.systemDefault().rules.getOffset(java.time.Instant.now()).totalSeconds / 60
-                val nights = sleeps.filter { it.wakeAt != null }.map { Insights.Night(it.bedAt, it.wakeAt!!) }
-                val s7 = Insights.sleepStats(nights, sleepNeed, 7, offset)
-                val s14 = Insights.sleepStats(nights, sleepNeed, 14, offset)
+                val nights = SleepNights.of(sleeps, ZoneId.systemDefault())
+                val s7 = Insights.sleepStats(nights, sleepNeed, today)
+                val s14 = Insights.sleepStats(nights, sleepNeed, today, 14)
                 if (s7 == null) {
                     Muted("Track or log a few nights to see this.")
                 } else {
-                    StatLine("Average, last ${s7.nights} ${if (s7.nights == 1) "night" else "nights"}", "%.1f h".format(s7.avgHours))
+                    StatLine("Average, last 7 days" + if (s7.nights < 7) " (${s7.nights} logged)" else "", "%.1f h".format(s7.avgHours))
                     StatLine("Sleep debt (need ${Calc.fmt(sleepNeed)} h)", "%.1f h".format(s7.debtHours),
                         if (s7.debtHours >= 5) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified)
                     s14?.bedSpreadMin?.let { StatLine("Bedtime varies by", "± ${it.roundToInt()} min") }
                     s14?.wakeSpreadMin?.let { StatLine("Wake time varies by", "± ${it.roundToInt()} min") }
                     Gap(4)
-                    HowItWorks { Muted("Debt is the hours short of your need, summed over the week. Regular bed and wake times (within about ±30 min) help recovery as much as total hours. Set your need in Targets & settings.") }
+                    HowItWorks { Muted("Debt is how far the week's total falls short of your need; a long night pays back a short one. Regular bed and wake times (within about ±30 min) help recovery as much as total hours. Set your need in Targets & settings.") }
                 }
             }
         }
@@ -170,16 +183,14 @@ fun InsightsScreen(nav: Nav) {
             SectionCard("Last 14 nights") {
                 val zone = ZoneId.systemDefault()
                 val days = (13 downTo 0).map { today - it }
-                val byDay = days.map { d ->
-                    sleeps.filter { it.wakeAt != null && it.wakeAt - it.bedAt >= 3_600_000L && it.wakeAt.toLocalDate().toEpochDay() == d }
-                        .maxByOrNull { it.wakeAt!! - it.bedAt }
-                }
+                val nights = SleepNights.of(sleeps, zone).associateBy { it.day }
+                val byDay = days.map { nights[it] }
                 if (byDay.all { it == null }) {
                     Muted("Track or log a few nights to see this.")
                 } else {
                     // Hours slept against your need (the dashed line).
                     LineChart(
-                        listOf(days.indices.mapNotNull { i -> byDay[i]?.let { s -> i.toFloat() to ((s.wakeAt!! - s.bedAt) / 3_600_000f) } }),
+                        listOf(days.indices.mapNotNull { i -> byDay[i]?.let { s -> i.toFloat() to s.hours.toFloat() } }),
                         listOf(MaterialTheme.colorScheme.primary),
                         targetY = sleepNeed.toFloat(),
                     )
@@ -211,15 +222,23 @@ fun InsightsScreen(nav: Nav) {
                     Muted("Measure a few mornings in More → Morning HRV to see your trend.")
                 } else {
                     val days = recent.map { (it.at / 86_400_000.0).toFloat() }
-                    val values = recent.map { it.rmssdMs }
-                    val base = values.dropLast(1).takeLast(30)
-                    val mean = base.average()
-                    val sd = if (base.size > 1) kotlin.math.sqrt(base.sumOf { (it - mean) * (it - mean) } / (base.size - 1)) else 0.0
+                    val all = recent.map { it.forTrend() }
+                    // The week's average as a line through the scattered single readings.
+                    val daily = HrvTrend.daily(all).toSortedMap()
+                    val weekly = daily.keys.mapNotNull { d ->
+                        val w = daily.filterKeys { it in (d - 6)..d }.values
+                        if (w.size < HrvTrend.WEEK_MIN) null else d.toFloat() to kotlin.math.exp(w.average()).toFloat()
+                    }
                     Text("HRV (RMSSD, ms)", style = MaterialTheme.typography.labelLarge)
-                    LineChart(listOf(days.indices.map { days[it] to values[it].toFloat() }), listOf(MaterialTheme.colorScheme.primary), targetY = mean.toFloat())
+                    LineChart(
+                        listOf(days.indices.map { days[it] to recent[it].rmssdMs.toFloat() }, weekly),
+                        listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.primary),
+                        showPoints = false,
+                    )
+                    val status = HrvTrend.status(all, today)
                     Muted(
-                        "Latest ${values.last().roundToInt()} ms · your normal ${(mean - sd).roundToInt()}–${(mean + sd).roundToInt()} ms (line = average)." +
-                            if (base.size < 5) " A few more mornings make this more reliable." else "",
+                        if (status != null) "This week ${status.week.roundToInt()} ms; your normal is ${status.low.roundToInt()}–${status.high.roundToInt()}. The bright line is the 7-day average, the faint one single mornings."
+                        else HrvTrend.morningsNeeded(all, today).let { "$it more ${if (it == 1) "morning" else "mornings"} and Bear can show your normal range." },
                     )
                     Gap(8)
                     Text("Resting heart rate (bpm)", style = MaterialTheme.typography.labelLarge)
@@ -243,9 +262,12 @@ fun InsightsScreen(nav: Nav) {
                         .filter { d.workouts[it.workoutId]?.endedAt != null }
                         .groupBy { it.exerciseId }
                         .mapValues { (_, sets) ->
-                            sets.groupBy { it.workoutId }.map { (wid, ws) ->
-                                d.workouts.getValue(wid).startedAt.toLocalDate().toEpochDay() to ws.maxOf { Rpe.e1rm(it.weightKg!!, it.reps!!, it.rpe) }
-                            }
+                            // Only the 8 weeks compared, so older unrated sessions don't decide how these are judged.
+                            Strength.perSession(
+                                sets.groupBy { it.workoutId }.map { (wid, ws) ->
+                                    d.workouts.getValue(wid).startedAt.toLocalDate().toEpochDay() to ws.map { it.asLift() }
+                                }.filter { it.first > today - 56 },
+                            )
                         }
                     val trends = perExercise.mapNotNull { (id, sessions) ->
                         Insights.strengthTrend(sessions, today)?.let { d.exercises.getValue(id) to it }
@@ -269,7 +291,7 @@ fun InsightsScreen(nav: Nav) {
                             )
                         }
                         Gap(4)
-                        Muted("Best estimated 1RM in the last 4 weeks, using your RPE where you rated sets (Epley otherwise).")
+                        Muted("Best estimated 1RM in the last 4 weeks, counting the reps you had left (from your RPE). Good to about ±5%, so small changes are noise.")
                     }
                 }
             }
