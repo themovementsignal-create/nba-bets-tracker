@@ -496,14 +496,16 @@ class UiTourTest {
             shot("insights-bottom")
         }
         openFromMore("Weekly summary", "weekly") {
-            waitFor("Body and habits")
+            // Further down than a phone shows, and a list only builds what's near the screen.
+            waitFor("Load by day")
+            scrollTo("Body and habits")
             scrollTo("Copy as text")
             shot("weekly-bottom")
         }
         openFromMore("Training report", "report") {
-            waitFor("Share report")
             waitFor("sessions a week")
             shot("report-glance")
+            scrollTo("Share report")
             // The text itself, behind "Show report text": it must be the report, not an error.
             scrollTo("Show report text ›")
             tap("Show report text ›")
