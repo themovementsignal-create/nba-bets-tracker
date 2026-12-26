@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.muir.bear.ErrorLog
 import com.muir.bear.data.Settings
 import com.muir.bear.io.DataIO
+import com.muir.bear.sleep.SleepTracker
 import com.muir.bear.sleep.WakeAlarm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,6 +127,7 @@ fun DataScreen(nav: Nav) {
                 java.io.File(dir, "before-restore-${System.currentTimeMillis()}.json").writeText(DataIO.backupJson())
                 val r = DataIO.restoreJson(text)
                 WakeAlarm.sync(context) // the backup has its own alarm settings
+                SleepTracker.remeasureNights()
                 "Restored ${r.rows} rows across ${r.tables} tables."
             }
         }, onDismiss = { pendingRestore = null })

@@ -28,6 +28,7 @@ import com.muir.bear.data.Settings
 import com.muir.bear.data.SupplementLog
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Dashboard
+import com.muir.bear.domain.SleepNights
 import com.muir.bear.sleep.SleepTracker
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -76,11 +77,11 @@ fun MorningScreen(nav: Nav) {
         lastNight?.let { s ->
             item {
                 SectionCard("Last night", onClick = { nav.go(Screen.SleepNight(s.id)) }) {
-                    val end = s.wakeAt ?: now
-                    val min = (end - s.bedAt) / 60_000
-                    Text("${min / 60} h ${min % 60} min", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                    s.score?.let { Muted("Sleep score $it") }
+                    val inBed = ((s.wakeAt ?: now) - s.bedAt) / 60_000
+                    val asleep = SleepNights.asleepMin(s) ?: inBed
+                    Text("${asleep / 60} h ${asleep % 60} min", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                     if (s.wakeAt == null) Muted("Finishing last night's analysis…")
+                    else if (s.tracked) Muted("asleep, of ${inBed / 60} h ${inBed % 60} min in bed")
                 }
             }
         }

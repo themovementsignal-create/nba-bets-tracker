@@ -52,7 +52,7 @@ Kotlin, Jetpack Compose, Material 3, Room (SQLite), Health Connect (Phase 3). Mi
 - [x] Conditioning: what you did (Rower, Bike, Stairmaster, Sled, Circuit, Run, Other) + duration + session RPE (1–10). Stairmaster also logs floors climbed (about-steps, metres up, floors/min, weekly floors and best session; database v7), and is an exercise you can add to a workout (minutes × floors)
 - [x] Gear tracker: shoes, shirts, shorts and so on; default gear per session type; wear counted by sessions and age; replacement nudges at a set lifespan
 - [x] Sleep: tap at bed and wake, rate quality 1–5
-- [ ] Sleep tracking like Sleep Cycle: phone on the mattress, movement-based sleep stages, on-device YAMNet snore detection, smart alarm in a wake window, nightly score
+- [ ] Sleep tracking: phone on the mattress, time asleep from movement (settling, restless spells, up early), on-device YAMNet snore detection, smart alarm that rings when you stir in a wake window. No stages or score: a phone can't measure those
 - [x] Bulletproof wake-up alarm: held by Android itself (rings even if tracking is closed), louder fallbacks, tracking resumes after being closed, alarm checks + test alarm
 - [ ] The alarm works like a clock app's: the switch, time and weekdays set it with Android straight away (with or without tracking), it sets the next one by itself, keeps its clock time when the clocks change or you travel, and the screen shows when it will ring
 - [ ] Morning screen after the alarm (or "Stop · I'm awake"): opens check-in, bodyweight, supplements and HRV on one screen (can be switched off on the Sleep screen)

@@ -49,6 +49,8 @@ object Settings {
     /** Weekdays the alarm rings on, as digits: 1 = Monday … 7 = Sunday. */
     const val ALARM_DAYS = "alarm_days"
     const val ALARM_WINDOW = "alarm_window"
+    /** Which version of the sleep measure old nights were last worked out with (SleepTracker.remeasureNights). */
+    const val SLEEP_MEASURE = "sleep_measure"
     const val SNORE_ON = "snore_on"
     const val ALARM_SOUND = "alarm_sound"
     /** Hours of sleep you need, for sleep debt. */

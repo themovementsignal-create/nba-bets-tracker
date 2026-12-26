@@ -47,6 +47,7 @@ import com.muir.bear.data.SessionType
 import com.muir.bear.data.Settings
 import com.muir.bear.data.TemplateKind
 import com.muir.bear.domain.BlockReport
+import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.ProgramReview
 import com.muir.bear.io.DataIO
@@ -56,6 +57,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Training report for a period (this block, or the last 4/6/8/12 weeks), as text to share with
@@ -258,8 +260,7 @@ suspend fun reportInput(start: LocalDate, end: LocalDate, askForNextBlock: Boole
         BlockReport.Other(s.at.toLocalDate(), SessionType.label(SessionType.SAUNA), s.rounds * s.minutesPerRound, null, "${s.rounds} × ${s.minutesPerRound} min at ${s.tempC} °C$cold")
     }
 
-    val sleep = dao.allSleeps().filter { it.wakeAt != null && it.wakeAt - it.bedAt >= 3_600_000L }
-        .map { it.wakeAt!!.toLocalDate() to (it.wakeAt - it.bedAt) / 3_600_000.0 }
+    val sleep = SleepNights.of(dao.allSleeps(), ZoneId.systemDefault()).map { LocalDate.ofEpochDay(it.day) to it.hours }
     val proteins = dao.allProteins().groupBy { LocalDate.ofEpochDay(it.day) }.map { (d, l) -> d to l.sumOf { it.grams } }
 
     return BlockReport.Input(

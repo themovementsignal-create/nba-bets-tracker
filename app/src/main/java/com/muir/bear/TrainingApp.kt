@@ -74,6 +74,7 @@ class TrainingApp : Application() {
             // Give Android a moment to restart an interrupted tracker before tidying up old nights.
             kotlinx.coroutines.delay(5_000)
             SleepTracker.closeStaleNights(this@TrainingApp)
+            SleepTracker.remeasureNights()
             DataIO.autoBackupIfDue(this@TrainingApp)
         }
         Steps.scheduleNightly(this)

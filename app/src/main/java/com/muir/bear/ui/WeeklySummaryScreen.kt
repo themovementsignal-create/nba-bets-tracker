@@ -33,6 +33,7 @@ import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Dashboard
 import com.muir.bear.domain.Insights
+import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Muscles
 import com.muir.bear.domain.Rpe
 import java.time.LocalDate
@@ -123,9 +124,7 @@ fun WeeklySummaryScreen(nav: Nav) {
         }))
 
         // Recovery
-        val offset = ZoneId.systemDefault().rules.getOffset(java.time.Instant.now()).totalSeconds / 60
-        val nights = sleeps.filter { it.wakeAt != null && inWeek(it.wakeAt.toLocalDate().toEpochDay()) }.map { Insights.Night(it.bedAt, it.wakeAt!!) }
-        val st = Insights.sleepStats(nights, sleepNeed, 7, offset)
+        val st = Insights.sleepStats(SleepNights.of(sleeps, ZoneId.systemDefault()), sleepNeed, from + 6)
         val hrvWeek = hrv.filter { inWeek(it.at.toLocalDate().toEpochDay()) }
         val hrvPrev = hrv.filter { inPrev(it.at.toLocalDate().toEpochDay()) }
         add(Section("Recovery", buildList {

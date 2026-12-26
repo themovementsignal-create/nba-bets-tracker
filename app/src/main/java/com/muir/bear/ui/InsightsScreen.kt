@@ -30,6 +30,7 @@ import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Insights
+import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Muscles
 import com.muir.bear.domain.Rpe
 import java.time.ZoneId
@@ -147,14 +148,13 @@ fun InsightsScreen(nav: Nav) {
         // ---------- Sleep ----------
         item {
             SectionCard("Sleep") {
-                val offset = ZoneId.systemDefault().rules.getOffset(java.time.Instant.now()).totalSeconds / 60
-                val nights = sleeps.filter { it.wakeAt != null }.map { Insights.Night(it.bedAt, it.wakeAt!!) }
-                val s7 = Insights.sleepStats(nights, sleepNeed, 7, offset)
-                val s14 = Insights.sleepStats(nights, sleepNeed, 14, offset)
+                val nights = SleepNights.of(sleeps, ZoneId.systemDefault())
+                val s7 = Insights.sleepStats(nights, sleepNeed, today)
+                val s14 = Insights.sleepStats(nights, sleepNeed, today, 14)
                 if (s7 == null) {
                     Muted("Track or log a few nights to see this.")
                 } else {
-                    StatLine("Average, last ${s7.nights} ${if (s7.nights == 1) "night" else "nights"}", "%.1f h".format(s7.avgHours))
+                    StatLine("Average, last 7 days" + if (s7.nights < 7) " (${s7.nights} logged)" else "", "%.1f h".format(s7.avgHours))
                     StatLine("Sleep debt (need ${Calc.fmt(sleepNeed)} h)", "%.1f h".format(s7.debtHours),
                         if (s7.debtHours >= 5) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified)
                     s14?.bedSpreadMin?.let { StatLine("Bedtime varies by", "± ${it.roundToInt()} min") }
@@ -170,16 +170,14 @@ fun InsightsScreen(nav: Nav) {
             SectionCard("Last 14 nights") {
                 val zone = ZoneId.systemDefault()
                 val days = (13 downTo 0).map { today - it }
-                val byDay = days.map { d ->
-                    sleeps.filter { it.wakeAt != null && it.wakeAt - it.bedAt >= 3_600_000L && it.wakeAt.toLocalDate().toEpochDay() == d }
-                        .maxByOrNull { it.wakeAt!! - it.bedAt }
-                }
+                val nights = SleepNights.of(sleeps, zone).associateBy { it.day }
+                val byDay = days.map { nights[it] }
                 if (byDay.all { it == null }) {
                     Muted("Track or log a few nights to see this.")
                 } else {
                     // Hours slept against your need (the dashed line).
                     LineChart(
-                        listOf(days.indices.mapNotNull { i -> byDay[i]?.let { s -> i.toFloat() to ((s.wakeAt!! - s.bedAt) / 3_600_000f) } }),
+                        listOf(days.indices.mapNotNull { i -> byDay[i]?.let { s -> i.toFloat() to s.hours.toFloat() } }),
                         listOf(MaterialTheme.colorScheme.primary),
                         targetY = sleepNeed.toFloat(),
                     )

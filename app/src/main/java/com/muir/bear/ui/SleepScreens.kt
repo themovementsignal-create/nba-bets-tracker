@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -72,7 +73,8 @@ import com.muir.bear.data.put
 import com.muir.bear.domain.AlarmPlan
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.SleepAnalysis
-import com.muir.bear.domain.SleepAnalysis.Stage
+import com.muir.bear.domain.SleepNights
+import com.muir.bear.domain.SleepSamples
 import com.muir.bear.sleep.SleepTracker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,6 +84,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.ln
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.media.AudioManager
@@ -149,7 +152,7 @@ fun SleepScreen(nav: Nav) {
             val toRate = rateId?.let { id -> sleeps.firstOrNull { it.id == id && it.quality == null } }
             if (toRate != null) item {
                 SectionCard("Good morning — how did you sleep?") {
-                    toRate.score?.let { Text("Sleep score $it", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }
+                    SleepNights.asleepMin(toRate)?.let { Text("${fmtHours(it)} asleep", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }
                     Muted("1 = terrible, 5 = great")
                     Gap(4)
                     RatingRow(null, { q ->
@@ -411,12 +414,11 @@ private fun CheckRow(ok: Boolean, label: String, fixLabel: String?, onFix: () ->
 
 @Composable
 private fun NightRow(s: Sleep, onClick: () -> Unit) {
-    val minutes = ((s.wakeAt ?: s.bedAt) - s.bedAt) / 60_000
     SectionCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    (s.score?.let { "Score $it · " } ?: "") + fmtHours(minutes) + (s.quality?.let { " · felt $it/5" } ?: ""),
+                    fmtHours(SleepNights.asleepMin(s) ?: 0) + (s.quality?.let { " · felt $it/5" } ?: ""),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Muted("${fmtDateTime(s.bedAt)} → ${fmtTime(s.wakeAt ?: s.bedAt)}" + (s.snoreMin?.takeIf { it > 0 }?.let { " · snoring $it min" } ?: ""))
@@ -458,36 +460,40 @@ fun SleepNightScreen(id: Long, nav: Nav) {
     val s = sleep
     LogScaffold("Night", nav) {
         if (s == null) return@LogScaffold
-        val minutes = ((s.wakeAt ?: System.currentTimeMillis()) - s.bedAt) / 60_000
+        val inBed = ((s.wakeAt ?: System.currentTimeMillis()) - s.bedAt) / 60_000
+        val asleep = SleepNights.asleepMin(s)
         item {
             SectionCard {
                 Text(fmtDate(s.bedAt), style = MaterialTheme.typography.titleMedium)
-                Muted("${fmtTime(s.bedAt)} → ${s.wakeAt?.let { fmtTime(it) } ?: "now"} · ${fmtHours(minutes)}")
+                Muted("${fmtTime(s.bedAt)} → ${s.wakeAt?.let { fmtTime(it) } ?: "now"}" + if (s.tracked) " · ${fmtHours(inBed)} in bed" else "")
                 Gap(8)
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    s.score?.let { Big("$it", "Score") }
+                    asleep?.let { Big(fmtHours(it), "Asleep") }
                     s.snoreMin?.let { Big("$it min", "Snoring") }
                     s.quality?.let { Big("$it/5", "Felt") }
                 }
             }
         }
         if (samples.isNotEmpty()) {
-            val stages = SleepAnalysis.stages(samples.map { it.movement })
+            val step = SleepSamples.stepMin(samples.map { it.at })
+            val night = if (step == 1) SleepAnalysis.summarise(samples.map { it.movement }, emptyList()) else null
             item {
-                SectionCard("Sleep stages (estimated)") {
-                    Hypnogram(stages)
+                SectionCard("Movement") {
+                    MovementStrip(samples.map { it.movement }, step)
+                    TimeAxis(samples.first().at, samples.last().at + step * 60_000L)
                     Gap(8)
-                    StatLine("Deep", fmtHours((s.deepMin ?: stages.count { it == Stage.DEEP }).toLong()))
-                    StatLine("REM", fmtHours((s.remMin ?: stages.count { it == Stage.REM }).toLong()))
-                    StatLine("Light", fmtHours((s.lightMin ?: stages.count { it == Stage.LIGHT }).toLong()))
-                    StatLine("Awake", fmtHours((s.awakeMin ?: stages.count { it == Stage.AWAKE }).toLong()))
-                    Gap(4)
-                    Muted("Estimated from your movement, like Sleep Cycle. Good for trends, not a medical measurement.")
+                    night?.let { StatLine("Settled after", "${it.settledAfter} min") }
+                    s.awakeMin?.let { StatLine("Awake in all", "about $it min") }
+                    night?.let { StatLine("Moved while asleep", if (it.restless == 1) "once" else "${it.restless} times") }
+                    HowItWorks {
+                        Muted("The phone feels the mattress move, so it can tell when you were settling, tossing or up (the lighter bands). It can't tell deep sleep from REM, so Bear no longer shows stages or a score. Lying awake without moving looks like sleep, so the hours can read a little high.")
+                    }
                 }
             }
             item {
                 SectionCard("Snoring & noise") {
-                    SnoreBars(samples.map { it.snoreSec }, samples.map { it.noiseDb })
+                    SnoreBars(samples.map { it.snoreSec / step }, samples.map { it.noiseDb })
+                    TimeAxis(samples.first().at, samples.last().at + step * 60_000L)
                     Muted("Bars: seconds of snoring per minute · line: loudness")
                 }
             }
@@ -496,7 +502,7 @@ fun SleepNightScreen(id: Long, nav: Nav) {
         }
         item { DangerTextButton("Delete this night") { confirm = true } }
     }
-    if (confirm) ConfirmDialog("Delete this night?", "Its graph and score are deleted too.", onConfirm = {
+    if (confirm) ConfirmDialog("Delete this night?", "Its graph is deleted too.", onConfirm = {
         scope.launch {
             dao.deleteSleepSamples(id)
             dao.deleteSleepRow(id)
@@ -513,30 +519,36 @@ private fun Big(value: String, label: String) {
     }
 }
 
-/** Classic hypnogram: awake at the top, deep at the bottom, one block per minute. */
+/**
+ * The night as a strip: a bar for each minute you moved (taller for bigger movements, on a log
+ * scale because they range from 5 to thousands), over lighter bands where you were awake.
+ */
 @Composable
-private fun Hypnogram(stages: List<Stage>) {
-    if (stages.isEmpty()) return
-    val colors = mapOf(
-        // Being awake is normal, not an error: a light neutral, so red stays for destructive actions.
-        Stage.AWAKE to MaterialTheme.colorScheme.onSurfaceVariant,
-        Stage.REM to MaterialTheme.colorScheme.tertiary,
-        Stage.LIGHT to MaterialTheme.colorScheme.secondary,
-        Stage.DEEP to MaterialTheme.colorScheme.primary,
-    )
-    val rows = listOf(Stage.AWAKE, Stage.REM, Stage.LIGHT, Stage.DEEP)
-    Row {
-        Column(Modifier.height(140.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            rows.forEach { Text(it.name.lowercase().replaceFirstChar { c -> c.uppercase() }, style = MaterialTheme.typography.labelSmall, color = colors.getValue(it)) }
-        }
-        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            val w = size.width / stages.size
-            val rowH = size.height / rows.size
-            stages.forEachIndexed { i, st ->
-                val r = rows.indexOf(st)
-                drawRect(colors.getValue(st), Offset(i * w, r * rowH + rowH * 0.15f), Size(w.coerceAtLeast(1f), rowH * 0.7f))
+private fun MovementStrip(movement: List<Float>, step: Int) {
+    val moved = remember(movement) { SleepAnalysis.moved(movement) }
+    // The awake rule counts minutes, so it only fits minute-by-minute data.
+    val awake = remember(movement, step) { if (step == 1) SleepAnalysis.awake(movement) else List(movement.size) { false } }
+    val bar = MaterialTheme.colorScheme.primary
+    val band = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
+    val base = MaterialTheme.colorScheme.outlineVariant
+    Canvas(Modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = "Movement through the night" }) {
+        if (movement.isEmpty()) return@Canvas
+        val w = size.width / movement.size
+        movement.forEachIndexed { i, m ->
+            if (awake[i]) drawRect(band, Offset(i * w, 0f), Size(w + 0.5f, size.height))
+            if (moved[i]) {
+                val h = (ln(1f + m) / ln(1001f)).coerceIn(0.1f, 1f) * size.height
+                drawRect(bar, Offset(i * w, size.height - h), Size(w.coerceAtLeast(2f), h))
             }
         }
+        drawLine(base, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+    }
+}
+
+@Composable
+private fun TimeAxis(from: Long, to: Long) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        listOf(from, (from + to) / 2, to).forEach { Text(fmtTime(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

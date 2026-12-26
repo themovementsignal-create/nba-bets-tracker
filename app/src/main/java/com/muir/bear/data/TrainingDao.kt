@@ -297,6 +297,12 @@ interface TrainingDao {
     @Insert
     suspend fun insertSleepSample(s: SleepSample)
 
+    @Insert
+    suspend fun insertSleepSamples(s: List<SleepSample>)
+
+    @Query("SELECT COUNT(*) FROM sleep_sample WHERE sleepId = :sleepId")
+    suspend fun sleepSampleCount(sleepId: Long): Int
+
     @Query("SELECT * FROM sleep_sample WHERE sleepId = :sleepId ORDER BY at")
     suspend fun sleepSamples(sleepId: Long): List<SleepSample>
 

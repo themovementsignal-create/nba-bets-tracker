@@ -72,9 +72,11 @@ import com.muir.bear.data.Settings
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.Insights
 import com.muir.bear.domain.Readiness
+import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.ProgramReview
 import com.muir.bear.sleep.SleepTracker
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
@@ -143,7 +145,7 @@ fun HomeScreen(nav: Nav) {
     val todayProtein = proteins.filter { it.day == today() }.sumOf { it.grams }
     val proteinHitDays = (0L..6L).count { off -> proteins.filter { it.day == today() - off }.sumOf { it.grams } >= proteinMin }
     val bwAvg = Calc.rollingAverage(bodyweights.map { it.day to it.kg })
-    val lastSleep = sleeps.firstOrNull { it.wakeAt != null }
+    val nights = remember(sleeps) { SleepNights.of(sleeps, ZoneId.systemDefault()) }
     val sleepingNow = sleeps.firstOrNull { it.wakeAt == null && System.currentTimeMillis() - it.bedAt < 20 * 3600_000L }
     val todaysCheckIn = checkIns.firstOrNull { it.day == today() }
     val recentNiggles = niggles.filter { it.at >= System.currentTimeMillis() - 14 * 86_400_000L && it.severity >= 3 }
@@ -155,15 +157,13 @@ fun HomeScreen(nav: Nav) {
     val hrv by dao.hrvReadings().collectAsState(initial = emptyList())
     val sleepNeed = Prefs.SLEEP_NEED.state()
     val readiness = run {
-        // Ignore "nights" under an hour (naps, tests, mistakes).
-        val nights = sleeps.filter { it.wakeAt != null && it.wakeAt - it.bedAt >= 3_600_000L }.sortedByDescending { it.wakeAt }
-        val hours = nights.map { (it.wakeAt!! - it.bedAt) / 3_600_000.0 }
-        val lastNight = nights.firstOrNull()?.takeIf { it.wakeAt!!.toLocalDate() == todayDate }
+        val lastNight = nights.firstOrNull()?.takeIf { it.day == today() }
+        val earlier = nights.filter { it.day < today() }.map { it.hours }
         Readiness.assess(
             Readiness.Inputs(
-                lastNightHours = lastNight?.let { hours.first() },
-                typicalHours = Readiness.median(hours.drop(1).take(14)).takeIf { hours.size >= 4 },
-                debtHours = Insights.sleepStats(nights.map { Insights.Night(it.bedAt, it.wakeAt!!) }, sleepNeed)?.debtHours,
+                lastNightHours = lastNight?.hours,
+                typicalHours = Readiness.median(earlier.take(14)).takeIf { earlier.size >= 3 },
+                debtHours = Insights.sleepStats(nights, sleepNeed, today())?.debtHours,
                 energy = todaysCheckIn?.energy,
                 soreness = todaysCheckIn?.soreness,
                 formRatio = Insights.formRatio(loadDays),
@@ -186,26 +186,21 @@ fun HomeScreen(nav: Nav) {
 
     // Last 7 days, oldest first, for the small trend bars in tiles.
     val week7 = (6 downTo 0).map { today() - it }
-    val sleepBars = week7.map { d ->
-        sleeps.filter { it.wakeAt != null && it.wakeAt - it.bedAt >= 3_600_000L && it.wakeAt.toLocalDate().toEpochDay() == d }
-            .sumOf { (it.wakeAt!! - it.bedAt) / 3_600_000.0 }.toFloat()
-    }
+    val sleepBars = week7.map { d -> (nights.firstOrNull { it.day == d }?.hours ?: 0.0).toFloat() }
     val stepBars = week7.map { d -> (steps.firstOrNull { it.day == d }?.steps ?: 0).toFloat() }
     val context = LocalContext.current
     val stepSensor = remember { Steps.available(context) }
 
     fun tile(item: Dashboard.Item): Tile? = when (item) {
         Dashboard.Item.SLEEP -> {
-            val nights = sleeps.filter { it.wakeAt != null && it.wakeAt - it.bedAt >= 3_600_000L }
-            val hours = nights.map { (it.wakeAt!! - it.bedAt) / 3_600_000.0 }
             when {
                 tracking != null -> Tile("Sleep", Screen.Sleep, text = "Tracking", unit = "since ${fmtTime(tracking!!.startedAt)}", footLeft = "Sleep well", bars = sleepBars)
                 sleepingNow != null -> Tile("Sleep", Screen.Sleep, text = "In bed", unit = "since ${fmtTime(sleepingNow.bedAt)}", bars = sleepBars)
-                hours.isNotEmpty() -> Tile(
-                    "Sleep", Screen.Sleep, value = hours.first(), decimals = 1, from = hours.getOrNull(1), unit = "hours",
-                    footLeft = nights.first().score?.let { "Score $it" } ?: "Last night",
+                nights.isNotEmpty() -> Tile(
+                    "Sleep", Screen.Sleep, value = nights.first().hours, decimals = 1, from = nights.getOrNull(1)?.hours, unit = "hours",
+                    footLeft = if (nights.first().day == today()) "Last night" else fmtDay(nights.first().day),
                     footRight = nights.first().quality?.let { "$it/5" },
-                    done = nights.first().wakeAt!!.toLocalDate() == todayDate, bars = sleepBars,
+                    done = nights.first().day == today(), bars = sleepBars,
                 )
                 else -> Tile("Sleep", Screen.Sleep, text = "–", unit = "hours", footLeft = "Track tonight", bars = sleepBars)
             }
@@ -412,11 +407,11 @@ fun HomeScreen(nav: Nav) {
                     SectionCard("Sleep vs performance") {
                         // Pair each strength session with the sleep that ended the same day.
                         val pairs = workouts.mapNotNull { s ->
-                            val day = s.workout.startedAt.toLocalDate()
-                            val sl = sleeps.firstOrNull { it.wakeAt != null && it.wakeAt.toLocalDate() == day } ?: return@mapNotNull null
+                            val day = s.workout.startedAt.toLocalDate().toEpochDay()
+                            val night = nights.firstOrNull { it.day == day } ?: return@mapNotNull null
                             val vol = s.volume ?: return@mapNotNull null
                             if (vol <= 0) return@mapNotNull null
-                            ((sl.wakeAt!! - sl.bedAt) / 3600_000.0).toFloat() to vol.toFloat()
+                            night.hours.toFloat() to vol.toFloat()
                         }
                         Muted("Each dot is a workout: hours slept the night before (→) vs volume lifted (↑).")
                         ScatterChart(pairs)

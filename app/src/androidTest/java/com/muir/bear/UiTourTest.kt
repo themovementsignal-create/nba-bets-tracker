@@ -280,7 +280,7 @@ class UiTourTest {
             waitFor("Good morning — how did you sleep?")
             shot("sleep-morning")
             tap("See last night ›")
-            waitFor("Sleep stages (estimated)")
+            waitFor("Awake in all")
             shot("sleep-night-detail")
             back()
             waitFor("Good morning — how did you sleep?")

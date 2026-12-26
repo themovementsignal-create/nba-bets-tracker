@@ -1,5 +1,7 @@
 package com.muir.bear.domain
 
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.sqrt
 
 /**
@@ -87,21 +89,18 @@ object Insights {
 
     // ---------- Sleep ----------
 
-    data class Night(val bedAt: Long, val wakeAt: Long)
-
     data class SleepStats(val nights: Int, val avgHours: Double, val debtHours: Double, val bedSpreadMin: Double?, val wakeSpreadMin: Double?)
 
-    /** [nights] newest first or any order; uses the last [days] nights. Times are epoch millis; [zoneOffsetMin] for clock times. */
-    fun sleepStats(nights: List<Night>, needHours: Double, days: Int = 7, zoneOffsetMin: Int = 0): SleepStats? {
-        // Nights under an hour are naps, tests or mistakes, not sleep.
-        val recent = nights.filter { it.wakeAt - it.bedAt >= 3_600_000L }.sortedByDescending { it.wakeAt }.take(days)
+    /** Over the [days] calendar days up to [today] (nights that weren't logged are left out, not guessed). */
+    fun sleepStats(nights: List<Night>, needHours: Double, today: Long, days: Int = 7, zone: ZoneId = ZoneId.systemDefault()): SleepStats? {
+        val recent = nights.filter { it.day in (today - days + 1)..today }
         if (recent.isEmpty()) return null
-        val hours = recent.map { (it.wakeAt - it.bedAt) / 3_600_000.0 }
+        val hours = recent.map { it.hours }
         val debt = hours.sumOf { (needHours - it).coerceAtLeast(0.0) }
         fun clockMin(t: Long, pivotHour: Int): Double {
             // Minutes after a pivot hour so a bedtime of 23:30 and 00:30 are 60 min apart, not 23 h.
-            val m = ((t / 60_000 + zoneOffsetMin) % 1440 + 1440) % 1440
-            return ((m - pivotHour * 60 + 1440) % 1440).toDouble()
+            val c = Instant.ofEpochMilli(t).atZone(zone).toLocalTime()
+            return ((c.hour * 60 + c.minute - pivotHour * 60 + 1440) % 1440).toDouble()
         }
         fun spread(xs: List<Double>): Double? {
             if (xs.size < 3) return null
