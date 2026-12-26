@@ -58,4 +58,11 @@ class IntervalTest {
         assertTrue(second.work && second.side == 2 && second.midSet)
         assertNull(RestTimer.after(second, 50_000))
     }
+
+    @Test fun theClockNeverShowsMoreThanTheWhole() {
+        val s = RestTimer.State(endAt = 100_000, totalSeconds = 20, setId = 1L, work = true)
+        assertEquals("the screen's clock is a second behind", 20_000L, s.leftMs(78_900))
+        assertEquals(5_000L, s.leftMs(95_000))
+        assertEquals(0L, s.leftMs(100_500))
+    }
 }

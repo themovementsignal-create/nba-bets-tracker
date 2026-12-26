@@ -130,7 +130,7 @@ private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen:
     var frameNow by remember { mutableLongStateOf(now) }
     if (Motion.animateLists) LaunchedEffect(r.endAt) { while (true) { withFrameMillis { }; frameNow = System.currentTimeMillis() } }
     val t = maxOf(now, frameNow)
-    val remainingMs = (r.endAt - t).coerceAtLeast(0)
+    val remainingMs = r.leftMs(t)
     val fraction = (remainingMs / (r.totalSeconds * 1000f)).coerceIn(0f, 1f)
     val secs = (remainingMs + 999) / 1000
     val hot = secs in 1..5
@@ -226,7 +226,7 @@ fun RestTimerDialog(onDismiss: () -> Unit) {
                 Gap(16)
                 val r = rest
                 if (r != null) {
-                    val remainingMs = (r.endAt - now).coerceAtLeast(0)
+                    val remainingMs = r.leftMs(now)
                     val fraction = (remainingMs / (r.totalSeconds * 1000f)).coerceIn(0f, 1f)
                     Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.fillMaxSize()) {

@@ -62,6 +62,9 @@ object RestTimer {
     ) {
         /** Partway through a set: working, or changing sides. */
         val midSet: Boolean get() = work || switching
+
+        /** Milliseconds left at [now], never more than the whole: a screen a moment behind would show a 20 s hold as 0:21. */
+        fun leftMs(now: Long): Long = (endAt - now).coerceIn(0, totalSeconds * 1000L)
     }
 
     /** Time to change sides in an each-side hold. */

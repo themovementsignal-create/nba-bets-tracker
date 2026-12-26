@@ -427,7 +427,7 @@ private fun RestPill(rest: RestTimer.State?, now: Long, modifier: Modifier = Mod
     val m = modifier.heightIn(min = 52.dp).testTag("restPill")
     if (rest != null) {
         // Counting: the time left, bold, in the bronze-tinted container (WORK or rest).
-        val left = ((rest.endAt - now + 999) / 1000).coerceAtLeast(0)
+        val left = (rest.leftMs(now) + 999) / 1000
         FilledTonalButton(onClick = onClick, modifier = m) {
             Text("${rest.phase()} ${fmtClock(left)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
