@@ -90,6 +90,17 @@ Methods from published exercise science, built into the app (no copied code). Ho
 - [x] Weekly summary
 - [x] Soft "bento" look across the app: rounded cards with a faint glow, big light numbers; Today as a grid of tiles (readiness gauge, sleep, steps, HRV) that count up and draw in once when it opens
 
+## Phase 3c: Workout screen and a sharper look (designed on a prototype; build after sign-off)
+- [ ] The exercise you're on is always at the top: finish it and the next slides up, the rest wait below as one-liners, finished ones fold away underneath. Leaving the screen and coming back never loses your place
+- [ ] Exercises done together share one card and run as rounds; any exercise can be started now or added to the round mid-session, and a half-done one keeps its sets and waits first in line
+- [ ] Target, suggested load and last time stay in view on every lift, with one line: push, hold or ease off. Once a set today is rated, the suggestion follows today, not last session
+- [ ] The rest and work clock has its own place at the bottom and never moves the sets; tap it for a full-screen ring. "How hard?" sits with it
+- [ ] Timed sets count down in supersets too, and "/side" holds count left, switch, right
+- [ ] Tap a number for a small card (how it's going, the last 12 weeks, a way through to the full report where there is one) instead of opening a page
+- [ ] Keep today's fine look: thin numerals, outlined pills, soft bronze glow, small effort circles; tap areas at least 48 dp whatever the drawn size. Motion only when something happened, 160 to 450 ms, off when the phone asks for less motion
+- [ ] Sets logged as reps on a timed or distance exercise (old imports) show their reps, not "0 s" or "0 m"
+- [ ] Join two exercises that are the same thing under two names, keeping every set
+
 ## Phase 4: Claude
 - [ ] Program review reminder: after a set number of weeks on a block (default 6), prompt a review
 - [ ] Chat that proposes program changes as a diff I approve (in-app API vs MCP connector: decide later)
