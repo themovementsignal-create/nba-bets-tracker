@@ -8,7 +8,11 @@ import kotlin.math.roundToInt
  * the ones your coming sessions already hold, and what to add to the next one to get there.
  */
 object WeekPlan {
-    /** Hard sets a week from which a muscle grows well; 10 to 20 is the range Insights shades. */
+    /**
+     * Hard sets a week to aim for: growth is better from about 10 (ACSM position stand, 2026), with less from each
+     * extra set and no clear ceiling. A muscle that only helps counts half, the count that fits the studies best
+     * (Pelland et al., 2025). 10 to 20 is the range Insights shades.
+     */
     const val TARGET = 10
     const val MOST_MUSCLES = 3
     /** More than this at once is a different session, not a top-up. */

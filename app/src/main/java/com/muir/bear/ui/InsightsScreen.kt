@@ -214,7 +214,7 @@ fun InsightsScreen(nav: Nav) {
                     if (muscles.isEmpty()) Muted("Log some workouts to see this.") else {
                         muscles.forEach { m -> MuscleRow(Muscles.label(m), thisWeek[m] ?: 0.0, fourWeeks[m] ?: 0.0) }
                         Gap(6)
-                        FinePrint("Bar: this week. Tick: your average over the 4 weeks before. Shaded: 10 to 20 sets, where muscle grows; fewer keeps it.")
+                        FinePrint("Bar: this week. Tick: your average over the 4 weeks before. Shaded: 10 to 20 sets, a good aim. Fewer still builds muscle, more slowly.")
                         // Lifts Bear can't place, so nothing goes missing without saying so.
                         val untagged = d.sets.filter { it.completed && (d.workouts[it.workoutId]?.startedAt ?: 0) > System.currentTimeMillis() - 28 * 86_400_000L }
                             .mapNotNull { d.exercises[it.exerciseId] }.distinct().filter { it.muscles.isBlank() && !Muscles.isNotStrength(it.name) }

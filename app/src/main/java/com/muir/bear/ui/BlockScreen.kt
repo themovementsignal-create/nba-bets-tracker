@@ -243,7 +243,7 @@ private fun MusclePicker(b: Block, onPick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text("Hard sets to reach", style = MaterialTheme.typography.titleSmall)
-            FinePrint("10 to 20 a week grows muscle")
+            FinePrint("10 or more is a good aim; fewer still counts")
         }
         SmallSquareButton("−") { save(Prefs.PUSH_SETS, (target - 1).coerceAtLeast(4)) }
         BigNumber("$target", MaterialTheme.typography.titleLarge)
