@@ -339,7 +339,7 @@ private fun WhyCard(e: Entry, open: Boolean, onDismiss: () -> Unit) = InfoCard(o
     if (a == null) {
         Text("Estimated 1RM", style = MaterialTheme.typography.titleSmall)
         FinePrint("The most you could probably lift once, worked out from the weight, the reps and how many you had left.")
-        Fact("Usually within", "5%")
+        Fact("Typical error", "about 5%")
     } else {
         val kg = "${Calc.fmt(a.kg)} kg"
         Text(if (a.direction > 0) "Room to push" else if (a.direction < 0) "Ease off a little" else "Right on track", style = MaterialTheme.typography.titleSmall)
@@ -356,7 +356,8 @@ private fun WhyCard(e: Entry, open: Boolean, onDismiss: () -> Unit) = InfoCard(o
         Gap(6)
         Fact("Aims for", "${count(a.reps, "rep")}, 2 left")
         Fact("Based on", if (a.fromToday) "today's sets" else "your last rated session")
-        Fact("Usually within", "5%")
+        // On 300 rated sets of real training: 9 in 10 within 5% from a set rated today, half of them from an earlier session.
+        if (a.fromToday) Fact("Usually within", "5%") else Fact("Typical error", "about 5%")
     }
 }
 
