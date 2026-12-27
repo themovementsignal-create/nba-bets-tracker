@@ -41,4 +41,4 @@
 - App name **Bear** (launcher label in `res/values/strings.xml`). Brand and look: SPEC.md's brand brief and "Design details"; always use `BearWordmark` for the logo, never redraw it. Dark only; colours and fonts in `ui/theme/Theme.kt`. Avoid purple.
 - Versions in `gradle/libs.versions.toml`. Lint findings that predate CI are in `app/lint-baseline.xml`; only new ones fail.
 - `build.yml`: guardrails, unit tests, lint and a signed release APK on every push; on `main` it publishes a GitHub Release `build-<run>`. versionCode = run number. Signing secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
-- `ui-tour.yml` (every branch but `main`): emulator run of `MigrationTest`, `WakeAlarmTest`, `DataFlowsTest` and `UiTourTest`; results go to `ci-screenshots/<branch>/`.
+- `ui-tour.yml` (every branch but `main`): emulator run of `MigrationTest`, `WakeAlarmTest`, `DataFlowsTest`, `ChartMotionTest` (charts with animations on, which the tour has off) and `UiTourTest`; results go to `ci-screenshots/<branch>/`.
