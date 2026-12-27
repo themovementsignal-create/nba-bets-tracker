@@ -117,7 +117,7 @@ fun TrendChart(
     val all = lines.flatMap { it.points }
     val xs = remember(lines) { all.map { it.first }.distinct().sorted() }
     if (xs.size < 2) {
-        Muted(if (xs.isEmpty()) empty else "One entry so far. The line starts with the next one.", modifier.padding(vertical = 12.dp))
+        FinePrint(if (xs.isEmpty()) empty else "One entry so far. The line starts with the next one.", modifier.padding(vertical = 12.dp))
         return
     }
     val x0 = range?.start ?: xs.first()
@@ -213,7 +213,7 @@ fun BarChart(
     empty: String = "No data yet",
 ) {
     if (values.all { it <= 0f }) {
-        Muted(empty, modifier.padding(vertical = 12.dp))
+        FinePrint(empty, modifier.padding(vertical = 12.dp))
         return
     }
     SpanChart(values.map { if (it > 0f) 0f..it else null }, labels, modifier, { value(it.endInclusive) }, name, line, soFar, height, replay, tap, zero = true)
@@ -290,7 +290,7 @@ fun SpanChart(
 /** One dot for each pair, to see whether two things go together. */
 @Composable
 fun ScatterChart(points: List<Pair<Float, Float>>, modifier: Modifier = Modifier, x: (Float) -> String, y: (Float) -> String, empty: String) {
-    if (points.size < 3 || points.distinctBy { it.first }.size < 2) { Muted(empty, modifier.padding(vertical = 8.dp)); return }
+    if (points.size < 3 || points.distinctBy { it.first }.size < 2) { FinePrint(empty, modifier.padding(vertical = 8.dp)); return }
     val look = rememberLook()
     val scale = rememberScale(points.map { it.second })
     val x0 = points.minOf { it.first }

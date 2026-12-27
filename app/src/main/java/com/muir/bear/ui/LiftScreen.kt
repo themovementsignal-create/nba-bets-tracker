@@ -2,12 +2,9 @@ package com.muir.bear.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -58,10 +55,10 @@ fun ExerciseDetailScreen(exerciseId: Long, nav: Nav) {
         val today = today()
         fun day(at: Long) = at.toLocalDate().toEpochDay()
         val type = ex.type
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        PageList(Modifier.padding(padding), gap = Space.section) {
             if (sets.none { !it.set.isWarmup }) {
-                item { Muted("No completed sets yet. Its line, records and every session show here once you've done it.") }
-                return@LazyColumn
+                item { FinePrint("No completed sets yet. Its line, records and every session show here once you've done it.") }
+                return@PageList
             }
             item {
                 val now = remember(sets, bodyKg) { LiftTrend.of(type, sets, today, bodyKg, ::day) }
@@ -115,7 +112,7 @@ fun ExerciseDetailScreen(exerciseId: Long, nav: Nav) {
             items(sets.groupBy { it.set.workoutId }.entries.toList(), key = { it.key }) { (wid, ss) ->
                 SectionCard(onClick = { nav.go(Screen.WorkoutDetail(wid)) }) {
                     Text("${fmtDate(ss.first().startedAt)} · ${ss.first().workoutName}", style = MaterialTheme.typography.titleSmall)
-                    Muted(ss.joinToString("   ") { (if (it.set.isWarmup) "W " else "") + describeSet(type, it.set) })
+                    FinePrint(ss.joinToString("   ") { (if (it.set.isWarmup) "W " else "") + describeSet(type, it.set) })
                 }
             }
         }

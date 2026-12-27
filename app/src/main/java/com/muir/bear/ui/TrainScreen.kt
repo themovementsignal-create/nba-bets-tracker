@@ -4,11 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -63,17 +61,13 @@ fun TrainScreen(nav: Nav) {
         }
     }
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { Text("Train", style = MaterialTheme.typography.headlineMedium) }
+    PageList {
+        item { TabTitle("Train") }
         active?.let { w ->
             item {
                 SectionCard("Workout in progress", onClick = { nav.go(Screen.Workout(w.id)) }) {
                     Text(w.name, style = MaterialTheme.typography.titleLarge)
-                    Muted("Started ${fmtTime(w.startedAt)} · tap to resume")
+                    FinePrint("Started ${fmtTime(w.startedAt)} · tap to resume")
                 }
             }
         }
@@ -103,7 +97,7 @@ fun TrainScreen(nav: Nav) {
     confirmReplace?.let { t ->
         AlertDialog(
             onDismissRequest = { confirmReplace = null },
-            title = { Text("Workout already in progress") },
+            title = { DialogTitle("Workout already in progress") },
             text = { Text("Resume it, or start a new one alongside? (The current one stays unfinished until you finish or discard it.)") },
             confirmButton = {
                 TextButton(onClick = { confirmReplace = null; active?.let { nav.go(Screen.Workout(it.id)) } }) { Text("Resume") }
@@ -118,7 +112,7 @@ fun TrainScreen(nav: Nav) {
         var name by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { newTemplate = false },
-            title = { Text("New template") },
+            title = { DialogTitle("New template") },
             text = { TextInput(name, { name = it }, "Name") },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank(), onClick = {
@@ -140,7 +134,7 @@ private fun VenuePicker(venues: List<Venue>, activeId: Long?, onPick: (Venue) ->
     SectionCard("Training at") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             venues.forEach { v ->
-                val label = v.name + if (v.isTravel) " ✈" else ""
+                val label = v.name
                 if (v.id == activeId) {
                     Button(onClick = { onPick(v) }, modifier = Modifier.weight(1f)) { Text(label, maxLines = 1) }
                 } else {
@@ -149,7 +143,7 @@ private fun VenuePicker(venues: List<Venue>, activeId: Long?, onPick: (Venue) ->
             }
         }
         Gap(4)
-        Muted("Exercises you can't do here are swapped for an alternative automatically.")
+        FinePrint("Exercises you can't do here are swapped for an alternative automatically.")
     }
 }
 
@@ -161,11 +155,11 @@ private fun TemplateCard(t: Template, onStart: () -> Unit, onEdit: () -> Unit) {
     LaunchedEffect(items) { names = dao.allExercises().associate { it.id to it.name } }
     SectionCard(t.name) {
         if (t.kind == TemplateKind.ACTIVITY) {
-            Muted("Log basketball or a conditioning session (duration + RPE).")
+            FinePrint("Log basketball or a conditioning session (duration + RPE).")
         } else if (items.isEmpty()) {
-            Muted("No exercises yet. Tap Edit to add some.")
+            FinePrint("No exercises yet. Tap Edit to add some.")
         } else {
-            items.forEach { te -> Muted("${te.sets} × ${names[te.exerciseId] ?: "…"}" + if (te.target.isNotEmpty()) " (${te.target})" else "") }
+            items.forEach { te -> FinePrint("${te.sets} × ${names[te.exerciseId] ?: "…"}" + if (te.target.isNotEmpty()) " (${te.target})" else "") }
         }
         Gap(8)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -195,11 +189,7 @@ fun TemplateEditScreen(templateId: Long, nav: Nav) {
             DangerTextButton("Delete") { confirmDelete = true }
         }
     }) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        PageList(Modifier.padding(padding)) {
             item {
                 TextInput(name, {
                     name = it
@@ -250,9 +240,9 @@ private fun TemplateItemRow(te: TemplateExercise, name: String, onChange: (Templ
     var target by remember(te.id) { mutableStateOf(te.target) }
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = { onMove(-1) }) { Text("▲") }
-            TextButton(onClick = { onMove(1) }) { Text("▼") }
+            Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = { onMove(-1) }) { Text("↑") }
+            TextButton(onClick = { onMove(1) }) { Text("↓") }
             DangerTextButton("✕", onDelete)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -268,26 +258,16 @@ private fun TemplateItemRow(te: TemplateExercise, name: String, onChange: (Templ
                 modifier = Modifier.weight(1f),
             )
         }
-        // Superset letter and warm-up flag.
+        Gap(4)
+        val letters = listOf("", "A", "B", "C", "D")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Superset", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HGap(6)
-            listOf("", "A", "B", "C", "D").forEach { letter ->
-                val on = te.superset == letter
-                TextButton(
-                    onClick = { onChange(te.copy(superset = letter, sets = sets.toIntOrNull() ?: te.sets, target = target)) },
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                ) {
-                    Text(
-                        if (letter.isEmpty()) "–" else letter,
-                        color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    )
-                }
+            Text("Superset", Modifier.weight(1f))
+            Segments(letters.map { it.ifEmpty { "–" } }, letters.indexOf(te.superset), Modifier.weight(2f)) {
+                onChange(te.copy(superset = letters[it], sets = sets.toIntOrNull() ?: te.sets, target = target))
             }
-            Box(Modifier.weight(1f))
-            Text("Warm-up", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HGap(6)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Warm-up", Modifier.weight(1f))
             androidx.compose.material3.Switch(
                 checked = te.warmup,
                 onCheckedChange = { onChange(te.copy(warmup = it, sets = sets.toIntOrNull() ?: te.sets, target = target)) },

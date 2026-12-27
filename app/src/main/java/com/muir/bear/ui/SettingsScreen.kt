@@ -1,8 +1,6 @@
 package com.muir.bear.ui
 
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
@@ -54,7 +52,7 @@ fun SettingsScreen(nav: Nav) {
                 LinkRow("Fuel", "Rules, snack prompt, phase") { nav.go(Screen.FuelSettings) }
             }
         }
-        item { Muted("Units are fixed: kg, km/m, °C.", Modifier.padding(horizontal = 4.dp)) }
+        item { FinePrint("Units are fixed: kg, km/m, °C.") }
     }
 }
 
@@ -80,15 +78,15 @@ private fun SettingRow(label: String, pref: Pref<*>, unit: String, default: Stri
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f))
-        Text(shown, fontWeight = FontWeight.SemiBold)
-        if (unit.isNotEmpty()) { HGap(4); Muted(unit) }
+        Text(shown)
+        if (unit.isNotEmpty()) { HGap(4); FinePrint(unit) }
     }
     if (editing) {
         var text by remember { mutableStateOf(shown) }
         val valid = Calc.parseNumber(text) != null
         AlertDialog(
             onDismissRequest = { editing = false },
-            title = { Text(label) },
+            title = { DialogTitle(label) },
             text = { NumberField(text, { text = it }, unit.ifEmpty { label }, Modifier.fillMaxWidth()) },
             confirmButton = {
                 TextButton(enabled = valid, onClick = {
@@ -107,8 +105,8 @@ private fun LinkRow(label: String, detail: String, onClick: () -> Unit) {
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) { Text(label); Muted(detail) }
-        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)) { Text(label); FinePrint(detail) }
+        Chevron()
     }
 }
 
@@ -124,10 +122,10 @@ private fun ProgramBlockRow() {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Current block")
-            Muted(status?.let { "Since ${fmtDay(it.startDay)} · week ${it.weeksDone + 1} of ${it.reviewWeeks}" } ?: "Starts with your first workout")
+            FinePrint(status?.let { "Since ${fmtDay(it.startDay)} · week ${it.weeksDone + 1} of ${it.reviewWeeks}" } ?: "Starts with your first workout")
         }
-        TextButton(onClick = {
+        CardLink("Start new block", end = true) {
             scope.launch { Actions.startNewBlock() }
-        }) { Text("Start new block") }
+        }
     }
 }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +58,7 @@ fun SaunaScreen(nav: Nav) {
                 }
                 Gap(8)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Cold contrast", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text("Cold contrast", Modifier.weight(1f))
                     Switch(checked = cold, onCheckedChange = { cold = it })
                 }
                 if (cold) {
@@ -82,7 +81,7 @@ fun SaunaScreen(nav: Nav) {
                 })
             }
         }
-        item { Muted("This week: $weekMin min in the sauna") }
+        item { FinePrint("This week: $weekMin min in the sauna") }
         items(sessions, key = { it.id }) { s ->
             DeletableRow(
                 "${s.rounds} × ${s.minutesPerRound} min at ${s.tempC}°C" + if (s.coldContrast) " + cold ${s.coldMinutes} min" else "",

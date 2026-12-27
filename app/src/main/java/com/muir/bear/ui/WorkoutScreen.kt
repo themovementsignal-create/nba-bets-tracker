@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -192,12 +190,7 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
             val inOrder = drag.order(open.map { it.id }).mapNotNull { id -> open.firstOrNull { it.id == id } }
             val done = blocks.filter { it.finished && it.id != top?.id }
 
-            LazyColumn(
-                Modifier.fillMaxSize().padding(padding),
-                state = listState,
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            PageList(Modifier.padding(padding), listState, gap = 8.dp) {
                 if (top == null) item(key = "all-done") { NothingLeft(empty = entries.isEmpty()) }
                 @Composable
                 fun Open(b: WorkoutFlow.Block, moving: Modifier) = Box(moving) {
@@ -232,7 +225,7 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
                         BigButton("+ Add exercise", onClick = { pickerFor = PickerTarget.Add }, secondary = true)
                         // While the clock is on, the dock has no room for Finish.
                         if (rest != null) BigButton("Finish workout", onClick = { showFinish = true }, secondary = true)
-                        DangerTextButton("Discard workout") { showDiscard = true }
+                        CardLink("Discard workout", danger = true) { showDiscard = true }
                     }
                 }
             }
@@ -303,7 +296,7 @@ private fun Elapsed(w: Workout, lifted: Double, records: Int) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(500) } }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Muted(fmtClock((now - w.startedAt) / 1000) + if (lifted > 0) " · ${fmtVolume(lifted)} lifted" else "")
+        FinePrint(fmtClock((now - w.startedAt) / 1000) + if (lifted > 0) " · ${fmtVolume(lifted)} lifted" else "")
         if (records > 0) { HGap(8); Trophy(); if (records > 1) { HGap(3); FinePrint("$records") } }
     }
 }
@@ -324,8 +317,8 @@ private fun Progress(done: Int, all: Int) {
 private fun Heading(text: String) = FinePrint(text, Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp))
 
 @Composable
-private fun NothingLeft(empty: Boolean) = Column(Modifier.fillMaxWidth().bentoSurface(MaterialTheme.colorScheme.primary).padding(16.dp)) {
-    Text(if (empty) "Nothing here yet" else "Every set done", style = MaterialTheme.typography.titleLarge)
+private fun NothingLeft(empty: Boolean) = Column(Modifier.fillMaxWidth().bentoSurface(MaterialTheme.colorScheme.primary).padding(Space.card)) {
+    Text(if (empty) "Nothing here yet" else "Every set done", style = MaterialTheme.typography.titleMedium)
     FinePrint(if (empty) "Add your first exercise below." else "Tap Finish when you're ready.")
 }
 

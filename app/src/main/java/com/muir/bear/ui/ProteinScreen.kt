@@ -7,18 +7,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,16 +55,16 @@ fun ProteinScreen(nav: Nav) {
         item {
             SectionCard {
                 BigNumber("$total g", MaterialTheme.typography.displayMedium)
-                Muted(if (total >= min) "Target hit ($min–$max g) ✓" else "${min - total} g to go (target $min–$max g)")
+                FinePrint(if (total >= min) "Target hit ($min–$max g) ✓" else "${min - total} g to go (target $min–$max g)")
                 Gap(6)
-                LinearProgressIndicator(progress = { (total.toFloat() / min).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                GoalBar((total.toFloat() / min).coerceIn(0f, 1f))
             }
         }
         item {
             SectionCard("Quick add") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     presets.forEach { p ->
-                        Button(onClick = { add(p.grams, p.label) }) { Text("${p.label} · ${p.grams}g") }
+                        OutlinedButton(onClick = { add(p.grams, p.label) }) { Text("${p.label} · ${p.grams}g") }
                     }
                 }
                 Gap(8)
@@ -77,12 +73,12 @@ fun ProteinScreen(nav: Nav) {
                     HGap()
                     OutlinedButton(onClick = { focus.clearFocus(); custom.toIntOrNull()?.let { add(it, "") }; custom = "" }, modifier = Modifier.height(56.dp)) { Text("Add") }
                 }
-                TextButton(onClick = { editPresets = !editPresets }) { Text(if (editPresets) "Done editing presets" else "Edit presets") }
+                CardLink(if (editPresets) "Done editing presets" else "Edit presets") { editPresets = !editPresets }
                 if (editPresets) {
                     presets.forEach { p ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${p.label} · ${p.grams}g", Modifier.weight(1f))
-                            DangerTextButton("Remove") { scope.launch { dao.deleteProteinPreset(p.id) } }
+                            CardLink("Remove", danger = true, end = true) { scope.launch { dao.deleteProteinPreset(p.id) } }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -90,20 +86,20 @@ fun ProteinScreen(nav: Nav) {
                         HGap(4)
                         NumberField(newGrams, { newGrams = it }, "g", Modifier.width(80.dp), decimal = false)
                     }
-                    TextButton(enabled = newLabel.isNotBlank() && newGrams.toIntOrNull() != null, onClick = {
+                    CardLink("+ Add preset", enabled = newLabel.isNotBlank() && newGrams.toIntOrNull() != null) {
                         focus.clearFocus()
                         scope.launch {
                             dao.insertProteinPreset(ProteinPreset(label = newLabel.trim(), grams = newGrams.toInt(), sortOrder = presets.size))
                             newLabel = ""; newGrams = ""
                         }
-                    }) { Text("+ Add preset") }
+                    }
                 }
             }
         }
         item {
             val last7 = (0L..6L).map { today() - it }
             val hit = last7.count { d -> entries.filter { it.day == d }.sumOf { it.grams } >= min }
-            Muted("Last 7 days: target hit on $hit of 7 days")
+            FinePrint("Last 7 days: target hit on $hit of 7 days")
         }
         items(todays, key = { it.id }) { e ->
             DeletableRow("${e.grams} g" + if (e.label.isNotBlank()) " · ${e.label}" else "", fmtTime(e.at)) {

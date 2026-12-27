@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.muir.bear.BuildConfig
-import com.muir.bear.data.Settings
 
 @Composable
 fun AboutScreen(nav: Nav) {
@@ -21,10 +20,10 @@ fun AboutScreen(nav: Nav) {
                 BearMotto(fontSize = 15.sp)
             }
         }
-        item { Muted("Build ${BuildConfig.VERSION_CODE} · v${BuildConfig.VERSION_NAME}") }
-        item { Muted("Everything you log stays on this phone. Keep a backup from Backup, export & import.") }
-        item { Muted("Snore detection uses Google's YAMNet sound model, Apache License 2.0.") }
-        item { Muted("Typefaces: Archivo, Archivo Black, Barlow and Cormorant Garamond, SIL Open Font License 1.1.") }
-        item { Muted("Muscles-worked data from free-exercise-db (public domain).") }
+        item { FinePrint("Build ${BuildConfig.VERSION_CODE} · v${BuildConfig.VERSION_NAME}") }
+        item { FinePrint("Everything you log stays on this phone. Keep a backup from Backup, export & import.") }
+        item { FinePrint("Snore detection uses Google's YAMNet sound model, Apache License 2.0.") }
+        item { FinePrint("Typefaces: Archivo, Archivo Black, Barlow and Cormorant Garamond, SIL Open Font License 1.1.") }
+        item { FinePrint("Muscles-worked data from free-exercise-db (public domain).") }
     }
 }

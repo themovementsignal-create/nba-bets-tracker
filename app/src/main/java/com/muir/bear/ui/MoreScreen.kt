@@ -1,13 +1,11 @@
 package com.muir.bear.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -16,8 +14,8 @@ import com.muir.bear.data.Settings
 
 @Composable
 fun MoreScreen(nav: Nav) {
-    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("More", style = MaterialTheme.typography.headlineMedium) }
+    PageList {
+        item { TabTitle("More") }
         item { MenuGroup("Training", listOf("This block" to Screen.Block, "Insights" to Screen.Insights, "Weekly summary" to Screen.Weekly, "Training report" to Screen.Report, "Exercise library" to Screen.Exercises, "Plate calculator & bars" to Screen.PlateCalc, "Gyms & travel mode" to Screen.Venues, "Jump height test" to Screen.JumpTest), nav) }
         item {
             MenuGroup(
@@ -32,7 +30,7 @@ fun MoreScreen(nav: Nav) {
             )
         }
         item { MenuGroup("App", listOf("Edit Today" to Screen.EditToday, "Targets & settings" to Screen.Settings, "Backup, export & import" to Screen.Data, "Error log" to Screen.Errors, "About" to Screen.About), nav) }
-        item { Muted("Build ${BuildConfig.VERSION_CODE} · v${BuildConfig.VERSION_NAME}", Modifier.padding(8.dp)) }
+        item { FinePrint("Build ${BuildConfig.VERSION_CODE} · v${BuildConfig.VERSION_NAME}") }
     }
 }
 
@@ -40,9 +38,9 @@ fun MoreScreen(nav: Nav) {
 private fun MenuGroup(title: String, items: List<Pair<String, Screen>>, nav: Nav) {
     SectionCard(title) {
         items.forEach { (label, screen) ->
-            TextButton(onClick = { nav.go(screen) }, modifier = Modifier.fillMaxWidth()) {
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Text("›")
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { nav.go(screen) }, verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f))
+                Chevron()
             }
         }
     }

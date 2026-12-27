@@ -86,9 +86,9 @@ fun BlockScreen(nav: Nav) {
                         Gap(6)
                         FinePrint("Each comes up about every $it days. Twice a week builds strength faster.")
                     }
-                } else if (b.suggested.isEmpty()) Muted("You only see progress on lifts you repeat. Pick 6 to 8 and keep them for the whole block.")
+                } else if (b.suggested.isEmpty()) FinePrint("You only see progress on lifts you repeat. Pick 6 to 8 and keep them for the whole block.")
                 else {
-                    Muted("You only see progress on lifts you repeat. Pick 6 to 8 and keep them for the whole block. From your sessions:")
+                    FinePrint("You only see progress on lifts you repeat. Pick 6 to 8 and keep them for the whole block. From your sessions:")
                     Gap(8)
                     b.suggested.forEach { Text(it.name, Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.titleSmall) }
                     Gap(10)
@@ -100,7 +100,7 @@ fun BlockScreen(nav: Nav) {
         item { LeftThisWeek(b, nav, pick = true) }
         item {
             SectionCard("Looking back") {
-                Muted("What each lift did over the block, ready to share with Claude to plan the next one.")
+                FinePrint("What each lift did over the block, ready to share with Claude to plan the next one.")
                 Gap(10)
                 BigButton("Training report", onClick = { nav.go(Screen.Report) }, secondary = true)
                 CardLink("Start a new block") { restarting = true }
@@ -110,7 +110,7 @@ fun BlockScreen(nav: Nav) {
     if (choosing && block != null) MainLiftsDialog(block, onDismiss = { choosing = false })
     if (restarting) AlertDialog(
         onDismissRequest = { restarting = false },
-        title = { Text("Start a new block today?") },
+        title = { DialogTitle("Start a new block today?") },
         text = { Text("Main lifts are compared from today on. Your workouts and history stay as they are.") },
         confirmButton = { TextButton(onClick = { restarting = false; Graph.scope.launch { Actions.startNewBlock() } }) { Text("Start") } },
         dismissButton = { TextButton(onClick = { restarting = false }) { Text("Cancel") } },
@@ -146,7 +146,7 @@ fun MainLiftsCard(b: Block?, nav: Nav) {
         if (b == null) return@SectionCard
         val today = today()
         val shown = b.lifts.filter { b.picked || it.value != null }
-        if (shown.isEmpty()) Muted("Your main lifts show here once you've trained them.")
+        if (shown.isEmpty()) FinePrint("Your main lifts show here once you've trained them.")
         shown.forEach { l ->
             val missed = if (b.picked) missedNote(l) else null
             LiftRow(
@@ -168,7 +168,7 @@ fun LeftThisWeek(b: Block?, nav: Nav, pick: Boolean = false) {
     SectionCard("Left this week", onClick = if (pick) null else ({ nav.go(Screen.Block) })) {
         if (b == null) return@SectionCard
         if (b.muscles.isEmpty()) {
-            Muted("Pick two or three muscles to push, and Bear says what to add to your next session.")
+            FinePrint("Pick two or three muscles to push, and Bear says what to add to your next session.")
             if (!pick) CardLink("Choose muscles ›") { nav.go(Screen.Block) }
         }
         b.muscles.forEach { PushRow(it, b) }
@@ -268,7 +268,7 @@ private fun MainLiftsDialog(b: Block, onDismiss: () -> Unit) {
     val shown = if (q.isEmpty()) all.filter { it.id in b.inProgram || it.id in b.times || it.id in picked } else all.filter { it.name.contains(q, ignoreCase = true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Main lifts · ${picked.size} of ${MainLifts.MOST}") },
+        title = { DialogTitle("Main lifts · ${picked.size} of ${MainLifts.MOST}") },
         text = {
             Column {
                 TextInput(query, { query = it }, "Search")

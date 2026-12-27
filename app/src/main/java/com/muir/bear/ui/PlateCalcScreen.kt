@@ -45,12 +45,12 @@ fun PlateCalcContent(initialWeight: Double?, initialBarId: Long?) {
         val t = Calc.parseNumber(target)
         if (t != null && bar != null) {
             val r = Calc.plates(t, bar.weightKg, plates)
-            Text("Each side:", style = MaterialTheme.typography.titleMedium)
-            BigNumber(if (r.perSide.isEmpty()) "Just the bar" else r.perSide.joinToString("   ") { Calc.fmt(it) }, MaterialTheme.typography.headlineLarge)
-            Muted("Loaded: ${Calc.fmt(r.achieved)} kg" + if (r.remainder > 0.001) " (${Calc.fmt(r.remainder)} kg short of target)" else "")
+            FinePrint("Each side")
+            BigNumber(if (r.perSide.isEmpty()) "Just the bar" else r.perSide.joinToString("   ") { Calc.fmt(it) }, MaterialTheme.typography.displaySmall)
+            FinePrint("Loaded: ${Calc.fmt(r.achieved)} kg" + if (r.remainder > 0.001) " (${Calc.fmt(r.remainder)} kg short of target)" else "")
         }
         Gap(4)
-        Muted("Plates available: ${plates.joinToString(", ") { Calc.fmt(it) }}")
+        FinePrint("Plates available: ${plates.joinToString(", ") { Calc.fmt(it) }}")
     }
 }
 
@@ -58,7 +58,7 @@ fun PlateCalcContent(initialWeight: Double?, initialBarId: Long?) {
 fun PlateCalcDialog(initialWeight: Double?, initialBarId: Long?, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Plate calculator") },
+        title = { DialogTitle("Plate calculator") },
         text = { PlateCalcContent(initialWeight, initialBarId) },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
@@ -95,9 +95,9 @@ fun PlateCalcScreen(nav: Nav) {
                     HGap(4)
                     NumberField(newBarKg, { newBarKg = it }, "kg", Modifier.width(80.dp))
                 }
-                TextButton(enabled = newBarName.isNotBlank() && Calc.parseNumber(newBarKg) != null, onClick = {
+                CardLink("+ Add bar", enabled = newBarName.isNotBlank() && Calc.parseNumber(newBarKg) != null) {
                     scope.launch { dao.insertBar(Bar(name = newBarName.trim(), weightKg = Calc.parseNumber(newBarKg)!!)); newBarName = ""; newBarKg = "" }
-                }) { Text("+ Add bar") }
+                }
             }
         }
         item {

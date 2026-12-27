@@ -14,21 +14,17 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,12 +39,7 @@ import java.time.LocalDate
 @Composable
 fun LogScaffold(title: String, nav: Nav, content: LazyListScope.() -> Unit) {
     Scaffold(topBar = { AppTopBar(title, onBack = { nav.back() }) }) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
+        PageList(Modifier.padding(padding), content = content)
     }
 }
 
@@ -56,9 +47,9 @@ fun LogScaffold(title: String, nav: Nav, content: LazyListScope.() -> Unit) {
 @Composable
 fun Stepper(label: String, value: Int, onChange: (Int) -> Unit, step: Int = 1, range: IntRange = 0..999, suffix: String = "") {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Text(label, Modifier.weight(1f))
         SmallSquareButton("−") { onChange((value - step).coerceIn(range)) }
-        Text("$value$suffix", Modifier.width(84.dp), style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Box(Modifier.width(84.dp), contentAlignment = Alignment.Center) { BigNumber("$value$suffix", MaterialTheme.typography.titleLarge) }
         SmallSquareButton("+") { onChange((value + step).coerceIn(range)) }
     }
 }
@@ -96,8 +87,8 @@ fun DeletableRow(title: String, subtitle: String, onDelete: () -> Unit) {
         ) {
             SectionCard {
                 Column {
-                    Text(title, style = MaterialTheme.typography.bodyLarge)
-                    Muted(subtitle)
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    FinePrint(subtitle)
                 }
             }
         }

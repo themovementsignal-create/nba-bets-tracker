@@ -5,7 +5,6 @@ package com.muir.bear.ui
 import com.muir.bear.domain.bodyKg
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.TextButton
 import com.muir.bear.data.Prefs
 import com.muir.bear.data.get
 import com.muir.bear.data.isWarmup
@@ -123,24 +122,17 @@ fun ReportScreen(nav: Nav) {
                     FilterChip(selected = weeks == w, onClick = { weeks = w }, label = { Text(label, maxLines = 1) })
                 }
             }
-            Muted("${fmtDay(start.toEpochDay())} – ${fmtDay(end.toEpochDay())}" + if (weeks == 0 && block != null) " · week ${block.weeksDone + 1} of this block" else "")
+            FinePrint("${fmtDay(start.toEpochDay())} – ${fmtDay(end.toEpochDay())}" + if (weeks == 0 && block != null) " · week ${block.weeksDone + 1} of this block" else "")
         }
         item {
             SectionCard("At a glance") {
                 val h = result?.second
-                if (result == null) Muted("Putting it together…")
-                else if (h == null) Muted(text.orEmpty())
+                if (result == null) FinePrint("Putting it together…")
+                else if (h == null) FinePrint(text.orEmpty())
                 else {
-                    Row {
-                        GlanceNumber("%.1f".format(h.sessionsPerWeek), "sessions a week", Modifier.weight(1f))
-                        GlanceNumber(
-                            h.bestGain?.let { "+${it.second}%" } ?: "–",
-                            h.bestGain?.first ?: "no gain to show yet",
-                            Modifier.weight(1f),
-                            accent = h.bestGain != null,
-                        )
-                    }
+                    Figures(listOf(Figure("Sessions a week", "%.1f".format(h.sessionsPerWeek)), Figure("Best gain", h.bestGain?.let { "+${it.second}%" } ?: "–")))
                     Gap(10)
+                    h.bestGain?.let { StatLine("Best gain in", it.first) }
                     StatLine("Stalled", h.stalled?.let { "${it.first}, ${it.second} sessions" } ?: "Nothing")
                     StatLine("Sleep", h.sleepHours?.let { "%.1f h a night".format(it) } ?: "Not logged")
                     StatLine("Sessions", "${h.sessions} in ${"%.1f".format(h.weeks)} weeks")
@@ -219,21 +211,19 @@ fun ReportScreen(nav: Nav) {
                 BigButton("Save file…", enabled = t != null, secondary = true, modifier = Modifier.weight(1f), onClick = { save.launch(fileName) })
             }
             Gap(4)
-            Muted("Share it to the Claude app to review this block and plan the next one.")
+            FinePrint("Share it to the Claude app to review this block and plan the next one.")
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("Ask for the next block")
-                    Muted("Ends with a request to plan the next block, in a format Bear can import.")
+                    FinePrint("Ends with a request to plan the next block, in a format Bear can import.")
                 }
                 Switch(checked = ask, onCheckedChange = { ask = it })
             }
         }
         item {
-            TextButton(onClick = { showText = !showText }, enabled = text != null) {
-                Text(if (showText) "Hide report text" else "Show report text ›")
-            }
+            CardLink(if (showText) "Hide report text" else "Show report text ›", enabled = text != null) { showText = !showText }
             if (showText && text != null) {
                 SectionCard {
                     SelectionContainer {
@@ -252,15 +242,6 @@ private fun ReportLift(l: BlockReport.LiftChange, start: LocalDate, end: LocalDa
         l.name, if (n == 0) "Not done" else (if (n == 1) "1 session" else "$n sessions") + if (l.verdict == LiftTrend.Verdict.NEW) "" else ", " + BlockReport.moved(l.verdict),
         l.pct?.let(BlockReport::signed) ?: "–", l.points, start.toEpochDay(), end.toEpochDay(), up = l.verdict == LiftTrend.Verdict.UP,
     )
-}
-
-/** A big number with a small label under it. */
-@Composable
-private fun GlanceNumber(value: String, label: String, modifier: Modifier = Modifier, accent: Boolean = false) {
-    Column(modifier) {
-        BigNumber(value, MaterialTheme.typography.headlineMedium, color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-        Muted(label)
-    }
 }
 
 /** The report's text for [start]..[end]. */

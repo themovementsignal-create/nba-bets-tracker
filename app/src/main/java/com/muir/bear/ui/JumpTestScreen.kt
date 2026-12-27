@@ -95,7 +95,7 @@ fun JumpTestScreen(nav: Nav) {
     LogScaffold("Jump height test", nav) {
         item {
             SectionCard("How it works") {
-                Muted("1. Record a slow-motion video of your jump in the camera app (side-on, feet in view).\n" +
+                FinePrint("1. Record a slow-motion video of your jump in the camera app (side-on, feet in view).\n" +
                     "2. Pick it here and step frame by frame.\n3. Mark the last frame your feet touch the ground (take-off) and the first frame they touch again (landing).\n" +
                     "Height = g·t²/8, where t is the flight time.")
                 Gap(8)
@@ -109,7 +109,7 @@ fun JumpTestScreen(nav: Nav) {
                     bitmap?.let {
                         Image(it.asImageBitmap(), contentDescription = "Video frame", modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp), contentScale = ContentScale.Fit)
                     }
-                    Text("Frame ${frame + 1} / ${i.frameCount}", style = MaterialTheme.typography.titleMedium)
+                    Text("Frame ${frame + 1} / ${i.frameCount}", style = MaterialTheme.typography.titleSmall)
                     Slider(
                         value = scrub,
                         onValueChange = { scrub = it },
@@ -134,7 +134,7 @@ fun JumpTestScreen(nav: Nav) {
             item {
                 SectionCard("Result") {
                     NumberField(fpsText, { fpsText = it }, "Capture frame rate (fps)", Modifier.fillMaxWidth(), decimal = false)
-                    Muted("File: ${i.fileFps.roundToInt()} fps" + (i.captureFps?.let { " · recorded at ${it.roundToInt()} fps" } ?: "") +
+                    FinePrint("File: ${i.fileFps.roundToInt()} fps" + (i.captureFps?.let { " · recorded at ${it.roundToInt()} fps" } ?: "") +
                         ". For slow-mo, use the recording rate (e.g. 120 or 240).")
                     val fps = fpsText.toDoubleOrNull()
                     val t0 = takeoff; val t1 = landing
@@ -143,13 +143,13 @@ fun JumpTestScreen(nav: Nav) {
                         val h = Calc.jumpHeightCm(flight)
                         Gap(8)
                         BigNumber("${"%.1f".format(h)} cm", MaterialTheme.typography.displaySmall)
-                        Muted("Flight time ${(flight * 1000).roundToInt()} ms (${t1 - t0} frames)")
+                        FinePrint("Flight time ${(flight * 1000).roundToInt()} ms (${t1 - t0} frames)")
                         Gap(8)
                         BigButton("Save result", onClick = {
                             scope.launch { dao.insertJumpTest(JumpTest(at = System.currentTimeMillis(), flightMs = (flight * 1000).roundToInt(), heightCm = Calc.round2(h))) }
                         })
                     } else {
-                        Muted("Mark take-off and landing to see the height.")
+                        FinePrint("Mark take-off and landing to see the height.")
                     }
                 }
             }

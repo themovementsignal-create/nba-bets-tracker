@@ -170,7 +170,7 @@ fun WeeklySummaryScreen(nav: Nav) {
         item {
             Segments(listOf("This week", "Last week"), weeksBack) { weeksBack = it }
         }
-        item { Text(title, style = MaterialTheme.typography.titleLarge) }
+        item { Text(title, style = MaterialTheme.typography.titleMedium) }
         item { WeekGlance(from, summaries, activities, remember(sleeps) { SleepNights.of(sleeps, ZoneId.systemDefault()) }, sleepNeed) }
         sections.forEach { s ->
             item {
@@ -184,7 +184,7 @@ fun WeeklySummaryScreen(nav: Nav) {
                 Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
             }, secondary = true)
             Gap(4)
-            Muted("Paste it anywhere, for example into a chat with Claude when you review your program.")
+            FinePrint("Paste it anywhere, for example into a chat with Claude when you review your program.")
         }
     }
 }

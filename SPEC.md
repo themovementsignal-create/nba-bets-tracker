@@ -109,6 +109,7 @@ Methods from published exercise science, built into the app (no copied code). Ho
 - [ ] A lift's page answers "am I getting better?" first: the number, the change on the 4 weeks before, the line over 4 weeks, 12 weeks, a year or everything with new highs ringed, then best set, sessions, hard sets a week, records and every session
 - [ ] Insights: the week in three dials (sleep against need, HRV against your normal range, fatigue against your average), then a chart each for HRV, sleep, bed and wake times, fitness and fatigue, load by week, hard sets per muscle and strength
 - [ ] Weekly summary and training report open with the picture (load, sleep, lifts), then the words
+- [ ] Every page has one look: the same text sizes, slim numbers, margins, cards, buttons and links, set in one place and checked at every build. No bold, no emoji, no wide tiles
 
 ### The block: main lifts and what's left this week (tick once confirmed on the phone)
 - [ ] Main lifts: 6 to 8 kept for the whole block. Bear suggests them from your own sessions (the big ones you repeat, across different muscles), or you choose. Today shows each with its line; one skipped in its own session, or not done for a whole round of sessions, says so and offers to go into the next workout

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Button
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,8 +31,8 @@ fun VenuesScreen(nav: Nav) {
 
     LogScaffold("Gyms & travel mode", nav) {
         item {
-            Muted("Pick where you're training on the Train tab.")
-            HowItWorks { Muted("When a template exercise needs equipment the gym doesn't have, its first suitable alternative is used instead. Mark a gym as travel to label those workouts.") }
+            FinePrint("Pick where you're training on the Train tab.")
+            HowItWorks { FinePrint("When a template exercise needs equipment the gym doesn't have, its first suitable alternative is used instead. Mark a gym as travel to label those workouts.") }
         }
         venues.forEach { v ->
             item(key = v.id) {
@@ -48,8 +47,8 @@ fun VenuesScreen(nav: Nav) {
                         Switch(checked = v.isTravel, onCheckedChange = { scope.launch { dao.updateVenue(v.copy(isTravel = it)) } })
                     }
                     Row {
-                        TextButton(onClick = { scope.launch { dao.putSetting(Setting(Settings.ACTIVE_VENUE, v.id.toString())) } }) { Text("Train here") }
-                        if (venues.size > 1) DangerTextButton("Delete") { scope.launch { dao.deleteVenue(v.id) } }
+                        CardLink("Train here") { scope.launch { dao.putSetting(Setting(Settings.ACTIVE_VENUE, v.id.toString())) } }
+                        if (venues.size > 1) CardLink("Delete", danger = true) { scope.launch { dao.deleteVenue(v.id) } }
                     }
                 }
             }

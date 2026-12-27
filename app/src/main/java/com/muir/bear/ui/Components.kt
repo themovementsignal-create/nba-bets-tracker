@@ -42,8 +42,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -57,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -129,9 +126,7 @@ fun AppTopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable 
 @Composable
 fun HowItWorks(label: String = "How it works", content: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = !open }, contentPadding = PaddingValues(horizontal = 0.dp)) {
-        Text(if (open) "Hide" else "$label ›")
-    }
+    CardLink(if (open) "Hide" else "$label ›") { open = !open }
     if (open) content()
 }
 
@@ -164,7 +159,7 @@ fun SectionCard(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Column(modifier.fillMaxWidth().bentoSurface(glowFor(title), onClick).padding(18.dp)) {
+    Column(modifier.fillMaxWidth().bentoSurface(glowFor(title), onClick).padding(Space.card)) {
         if (title != null) {
             CardLabel(title, arrow = onClick != null)
             Spacer(Modifier.height(10.dp))
@@ -186,11 +181,6 @@ fun BigNumber(text: String, style: TextStyle, modifier: Modifier = Modifier, col
         buildAnnotatedString { parts.forEach { if (it.isNumber) append(it.text) else withStyle(unit) { append(it.text) } } },
         modifier, style = style.numerals(), color = color, maxLines = maxLines,
     )
-}
-
-@Composable
-fun Muted(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier = modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -250,12 +240,12 @@ fun RatingRow(value: Int?, onChange: (Int) -> Unit, range: IntRange = 1..5, modi
 @Composable
 fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, secondary: Boolean = false) {
     if (secondary) {
-        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-            Text(text, style = MaterialTheme.typography.titleMedium)
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(text)
         }
     } else {
-        Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-            Text(text, style = MaterialTheme.typography.titleMedium)
+        Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(text)
         }
     }
 }
@@ -264,7 +254,7 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 fun ConfirmDialog(title: String, text: String, confirm: String = "Delete", onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { DialogTitle(title) },
         text = { Text(text) },
         confirmButton = {
             TextButton(onClick = { onConfirm(); onDismiss() }) {
@@ -282,10 +272,10 @@ fun ListRow(
     modifier: Modifier = Modifier,
     trailing: @Composable () -> Unit = {},
 ) {
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) Muted(subtitle)
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (subtitle != null) FinePrint(subtitle)
         }
         trailing()
     }
@@ -295,7 +285,7 @@ fun ListRow(
 fun StatLine(label: String, value: String, valueColor: Color = Color.Unspecified) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontWeight = FontWeight.SemiBold, color = valueColor)
+        Text(value, color = valueColor)
     }
 }
 
@@ -383,11 +373,6 @@ fun LiftRow(
         }
     }
 }
-
-/** A way onwards at the foot of a card, in line with its text. */
-@Composable
-fun CardLink(text: String, onClick: () -> Unit) =
-    TextButton(onClick = onClick, contentPadding = PaddingValues(end = 18.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text(text, style = MaterialTheme.typography.bodySmall) }
 
 /** A small outlined pill with room to tap around it. */
 @Composable

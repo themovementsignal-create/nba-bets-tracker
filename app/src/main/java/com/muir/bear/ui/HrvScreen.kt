@@ -21,16 +21,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +48,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.muir.bear.Graph
@@ -279,16 +275,16 @@ fun HrvScreen(nav: Nav) {
                         StatLine("HRV (RMSSD)", "${r.rmssdMs.roundToInt()} ms", MaterialTheme.colorScheme.primary)
                         StatLine("Resting heart rate", "${r.heartRate.roundToInt()} bpm")
                         StatLine("Signal", if (r.quality == Ppg.Quality.GOOD) "Good" else "OK (${r.artifactPct.roundToInt()}% unclear beats)")
-                        if (r.artifactPct > HrvTrend.MAX_UNCLEAR) Muted("Too many unclear beats to count towards your trend. Measuring again with your hand resting on something helps.")
+                        if (r.artifactPct > HrvTrend.MAX_UNCLEAR) FinePrint("Too many unclear beats to count towards your trend. Measuring again with your hand resting on something helps.")
                         val trend = readings.map { it.forTrend() }
                         val status = HrvTrend.status(trend, today())
                         Gap(4)
                         if (status != null) {
                             Text(Readiness.hrvSignal(status).reason, color = MaterialTheme.colorScheme.primary)
-                            Muted("${status.week.roundToInt()} ms over ${status.mornings} mornings; your normal is ${status.low.roundToInt()}–${status.high.roundToInt()}. One reading swings a lot, so the week is what counts.")
+                            FinePrint("${status.week.roundToInt()} ms over ${status.mornings} mornings; your normal is ${status.low.roundToInt()}–${status.high.roundToInt()}. One reading swings a lot, so the week is what counts.")
                         } else {
                             val n = HrvTrend.morningsNeeded(trend, today())
-                            Muted("$n more ${if (n == 1) "morning" else "mornings"} and Bear can compare your week with your normal range.")
+                            FinePrint("$n more ${if (n == 1) "morning" else "mornings"} and Bear can compare your week with your normal range.")
                         }
                     }
                 }
@@ -301,9 +297,9 @@ fun HrvScreen(nav: Nav) {
                         FingerGuide()
                         HGap(16)
                         Column(Modifier.weight(1f)) {
-                            Text("One minute", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("One minute", style = MaterialTheme.typography.titleSmall)
                             Gap(4)
-                            Muted("Rest a fingertip lightly over the camera and the flash. The phone buzzes when it finds your pulse and twice when it's done.")
+                            FinePrint("Rest a fingertip lightly over the camera and the flash. The phone buzzes when it finds your pulse and twice when it's done.")
                         }
                     }
                     Gap(12)
@@ -311,15 +307,15 @@ fun HrvScreen(nav: Nav) {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) start()
                         else permission.launch(Manifest.permission.CAMERA)
                     })
-                    TextButton(onClick = { showTips = !showTips }) { Text(if (showTips) "Hide tips" else "Tips") }
+                    CardLink(if (showTips) "Hide tips" else "Tips") { showTips = !showTips }
                     if (showTips) {
-                        Muted("• First thing after waking, before coffee, sitting or lying still.")
-                        Muted("• Light touch: pressing hard squeezes the blood out and hides the pulse.")
-                        Muted("• Rest your hand on something, breathe normally, don't talk.")
-                        Muted("• If your finger slips, the clock pauses. Just put it back.")
-                        Muted("• Same time and position each day makes the trend meaningful.")
+                        FinePrint("• First thing after waking, before coffee, sitting or lying still.")
+                        FinePrint("• Light touch: pressing hard squeezes the blood out and hides the pulse.")
+                        FinePrint("• Rest your hand on something, breathe normally, don't talk.")
+                        FinePrint("• If your finger slips, the clock pauses. Just put it back.")
+                        FinePrint("• Same time and position each day makes the trend meaningful.")
                         Gap(4)
-                        Muted("Only the average colour of each frame is used; no image is kept.")
+                        FinePrint("Only the average colour of each frame is used; no image is kept.")
                     }
                 }
             }
@@ -347,10 +343,10 @@ fun HrvScreen(nav: Nav) {
                     }
                     if (s != null && s.covered && s.coveredFor > FIRST_SETTLE_S && s.now - lastPulseAt > LIVE_S) {
                         Gap(8)
-                        Muted("Can't see a pulse yet. Try a lighter touch, and make sure the flash is covered too.")
+                        FinePrint("Can't see a pulse yet. Try a lighter touch, and make sure the flash is covered too.")
                     }
                     Gap(12)
-                    LinearProgressIndicator(progress = { ((s?.measured ?: 0.0) / MEASURE_S).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    GoalBar(((s?.measured ?: 0.0) / MEASURE_S).toFloat().coerceIn(0f, 1f))
                     Gap(8)
                     if (trace.size > 20) LiveTrace(trace)
                     Gap(8)
@@ -367,12 +363,14 @@ fun HrvScreen(nav: Nav) {
                         HrvChart(mine, HrvTrend.status(mine, today()), today())
                         Gap(4)
                     }
-                    readings.take(10).forEach { r ->
-                        DeletableRow("${r.rmssdMs.roundToInt()} ms · ${r.heartRate.roundToInt()} bpm", fmtDateTime(r.at)) {
-                            scope.launch { dao.deleteHrv(r.id) }
-                        }
+                    FinePrint("HRV (RMSSD) rises with good recovery and falls with stress, poor sleep, illness or heavy training. Compare with yourself, not others.")
+                }
+            }
+            readings.take(10).forEach { r ->
+                item(key = "hrv-${r.id}") {
+                    DeletableRow("${r.rmssdMs.roundToInt()} ms · ${r.heartRate.roundToInt()} bpm", fmtDateTime(r.at)) {
+                        scope.launch { dao.deleteHrv(r.id) }
                     }
-                    Muted("HRV (RMSSD) rises with good recovery and falls with stress, poor sleep, illness or heavy training. Compare with yourself, not others.")
                 }
             }
         }
@@ -401,7 +399,7 @@ private fun LiveHeartRate(bpm: Double?) {
         HGap(12)
         BigNumber(bpm?.roundToInt()?.toString() ?: "–", MaterialTheme.typography.displayMedium)
         HGap(6)
-        Muted("bpm")
+        FinePrint("bpm")
     }
 }
 
@@ -419,7 +417,7 @@ private fun SignalBars(signal: Ppg.Signal) {
             }
         }
         Gap(4)
-        Muted(when (signal) { Ppg.Signal.NONE -> "No pulse yet"; Ppg.Signal.WEAK -> "Weak signal"; Ppg.Signal.GOOD -> "Good signal" })
+        FinePrint(when (signal) { Ppg.Signal.NONE -> "No pulse yet"; Ppg.Signal.WEAK -> "Weak signal"; Ppg.Signal.GOOD -> "Good signal" })
     }
 }
 

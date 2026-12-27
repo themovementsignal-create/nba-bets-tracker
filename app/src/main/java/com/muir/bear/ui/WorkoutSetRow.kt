@@ -255,7 +255,7 @@ internal fun SetRow(entry: Entry, i: Int, isNext: Boolean, inRound: Boolean, res
         } else {
             Box(Modifier.width(SetCol).heightIn(min = 48.dp).clickable { menu = true }, contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(entry.labels[i], fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = if (set.isWarmup) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
+                    Text(entry.labels[i], style = MaterialTheme.typography.titleSmall, color = if (set.isWarmup) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
                     set.rpe?.let { Text("@${Calc.fmt(it)}", style = MaterialTheme.typography.labelSmall, color = primary) }
                 }
                 SetMenu(set, menu, { menu = false }, onEffort = { menu = false; rpeMenu = true })
@@ -335,10 +335,10 @@ private fun thunk(context: android.content.Context) {
 private fun RpeDialog(current: Double?, onDismiss: () -> Unit, onPick: (Double?) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Effort (RPE)") },
+        title = { DialogTitle("Effort (RPE)") },
         text = {
             Column {
-                Muted("How many more reps could you have done? 10 = none, 9 = one, 8 = two, 7 = three, 6 = four or more.")
+                FinePrint("How many more reps could you have done? 10 = none, 9 = one, 8 = two, 7 = three, 6 = four or more.")
                 Gap(8)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(6.0, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0).forEach { v ->
