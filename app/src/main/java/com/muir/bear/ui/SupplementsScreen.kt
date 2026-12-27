@@ -89,13 +89,13 @@ fun SupplementsScreen(nav: Nav) {
     )
 
     LogScaffold("Supplements", nav) {
-        item { Muted("Today: ${taken.size} of ${supplements.size} taken") }
+        item { FinePrint("Today: ${taken.size} of ${supplements.size} taken") }
         if (supplements.isNotEmpty()) item {
             SectionCard("Daily reminder", onClick = { pickAll = true }) {
                 when {
-                    shared != null -> Text("Every day at ${SuppReminders.fmt(shared)}", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                    times.any { it != null } -> Muted("Set per supplement below. Tap to use one time for all of them.")
-                    else -> Muted("Tap to pick a time. Bear reminds you each day, listing only what you haven't ticked.")
+                    shared != null -> Text("Every day at ${SuppReminders.fmt(shared)}", style = MaterialTheme.typography.titleSmall)
+                    times.any { it != null } -> FinePrint("Set per supplement below. Tap to use one time for all of them.")
+                    else -> FinePrint("Tap to pick a time. Bear reminds you each day, listing only what you haven't ticked.")
                 }
             }
         }
@@ -109,11 +109,9 @@ fun SupplementsScreen(nav: Nav) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = s.id in taken, onCheckedChange = null)
                     HGap(12)
-                    Text(s.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (edit) DangerTextButton("Remove") { scope.launch { dao.updateSupplement(s.copy(active = false)) } }
-                    else TextButton(onClick = { pickFor = s }) {
-                        Text(SuppReminders.timeOf(reminders, s.id)?.let { "⏰ " + SuppReminders.fmt(it) } ?: "Remind")
-                    }
+                    Text(s.name, Modifier.weight(1f))
+                    if (edit) CardLink("Remove", danger = true, end = true) { scope.launch { dao.updateSupplement(s.copy(active = false)) } }
+                    else CardLink(SuppReminders.timeOf(reminders, s.id)?.let { SuppReminders.fmt(it) } ?: "Remind", end = true) { pickFor = s }
                 }
             }
         }
@@ -122,7 +120,7 @@ fun SupplementsScreen(nav: Nav) {
                 if (once != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Reminder at ${fmtTime(once)}", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
-                        TextButton(onClick = { Graph.scope.launch { SupplementReminders.remindIn(context, null) } }) { Text("Cancel") }
+                        CardLink("Cancel") { Graph.scope.launch { SupplementReminders.remindIn(context, null) } }
                     }
                     Gap(4)
                 }
@@ -136,7 +134,7 @@ fun SupplementsScreen(nav: Nav) {
                     }
                 }
                 Gap(4)
-                Muted("Tap Remind next to a supplement for a daily reminder. Reminders only list what you haven't ticked yet.")
+                FinePrint("Tap Remind next to a supplement for a daily reminder. Reminders only list what you haven't ticked yet.")
                 if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
                     Gap(4)
                     Text("Notifications are off for Bear, so reminders can't show. Turn them on in the phone's Settings › Apps › Bear.", color = MaterialTheme.colorScheme.error)
@@ -144,7 +142,7 @@ fun SupplementsScreen(nav: Nav) {
             }
         }
         item {
-            TextButton(onClick = { edit = !edit }) { Text(if (edit) "Done editing" else "Edit list") }
+            CardLink(if (edit) "Done editing" else "Edit list") { edit = !edit }
             if (edit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.OutlinedTextField(newName, { newName = it }, label = { Text("New supplement") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -166,7 +164,7 @@ private fun ReminderTimeDialog(name: String, current: Int?, onDismiss: () -> Uni
     val state = androidx.compose.material3.rememberTimePickerState(initialHour = start / 60, initialMinute = start % 60, is24Hour = true)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Remind me about $name") },
+        title = { DialogTitle("Remind me about $name") },
         text = { androidx.compose.material3.TimePicker(state = state) },
         confirmButton = { TextButton(onClick = { onPick(state.hour * 60 + state.minute) }) { Text("Every day") } },
         dismissButton = {

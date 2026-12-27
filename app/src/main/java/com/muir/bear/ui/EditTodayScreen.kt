@@ -30,12 +30,12 @@ fun EditTodayScreen(nav: Nav) {
     }
 
     LogScaffold("Edit Today", nav) {
-        item { Muted("Switch things on or off and move them up or down. Hidden items are still in More, and nothing you've logged is lost.") }
+        item { FinePrint("Switch things on or off and move them up or down. Hidden items are still in More, and nothing you've logged is lost.") }
         layout.forEachIndexed { i, e ->
             item(key = e.item.id) {
                 SectionCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(e.item.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                        Text(e.item.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                             color = if (e.shown) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(enabled = i > 0, onClick = { save(Settings.DASH_LAYOUT, Dashboard.serialize(Dashboard.move(layout, i, -1))) }) { Text("↑") }
                         TextButton(enabled = i < layout.lastIndex, onClick = { save(Settings.DASH_LAYOUT, Dashboard.serialize(Dashboard.move(layout, i, 1))) }) { Text("↓") }
@@ -46,7 +46,7 @@ fun EditTodayScreen(nav: Nav) {
                         )
                     }
                     if (e.item == Dashboard.Item.TICKS && e.shown) {
-                        Muted("Chips to show:")
+                        FinePrint("Chips to show:")
                         Dashboard.Tick.entries.forEach { t ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = t in ticks, onCheckedChange = { on ->
@@ -57,7 +57,7 @@ fun EditTodayScreen(nav: Nav) {
                         }
                     }
                     if (e.shown && (e.item == Dashboard.Item.LIFTS || e.item == Dashboard.Item.LEFT)) {
-                        TextButton(onClick = { nav.go(Screen.Block) }) { Text(if (e.item == Dashboard.Item.LIFTS) "Choose your main lifts ›" else "Choose muscles ›") }
+                        CardLink(if (e.item == Dashboard.Item.LIFTS) "Choose your main lifts ›" else "Choose muscles ›") { nav.go(Screen.Block) }
                     }
                 }
             }
@@ -66,7 +66,7 @@ fun EditTodayScreen(nav: Nav) {
             TextButton(onClick = {
                 save(Settings.DASH_LAYOUT, Dashboard.serialize(Dashboard.default))
                 save(Settings.DASH_TICKS, Dashboard.serializeTicks(Dashboard.defaultTicks))
-            }, modifier = Modifier.fillMaxWidth()) { Text("Reset to the default layout") }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Reset to the default layout", style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

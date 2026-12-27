@@ -52,7 +52,7 @@ fun GearScreen(nav: Nav) {
 
     LogScaffold("Gear", nav) {
         item { BigButton("+ Add gear", onClick = { creating = true }, secondary = true) }
-        item { Muted("Each session you log counts against the gear set as default for that session type.") }
+        item { FinePrint("Each session you log counts against the gear set as default for that session type.") }
         gear.forEach { g ->
             item(key = g.gear.id) {
                 val age = today() - g.gear.startDay
@@ -60,16 +60,16 @@ fun GearScreen(nav: Nav) {
                 SectionCard(onClick = { editing = g.gear }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(g.gear.name + if (g.gear.retired) " (retired)" else "", style = MaterialTheme.typography.titleMedium)
-                            Muted(
+                            Text(g.gear.name + if (g.gear.retired) " (retired)" else "", style = MaterialTheme.typography.titleSmall)
+                            FinePrint(
                                 "${g.gear.category} · ${g.sessions}${g.gear.lifespanSessions?.let { "/$it" } ?: ""} sessions · " +
                                     "$age${g.gear.lifespanDays?.let { "/$it" } ?: ""} days"
                             )
                             val defaults = Calc.tags(g.gear.defaultFor)
-                            if (defaults.isNotEmpty()) Muted("Default for: " + defaults.joinToString { SessionType.label(it) })
+                            if (defaults.isNotEmpty()) FinePrint("Default for: " + defaults.joinToString { SessionType.label(it) })
                         }
                     }
-                    if (nudge != null) Text("⚠ $nudge", color = MaterialTheme.colorScheme.error)
+                    if (nudge != null) Text(nudge, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -93,7 +93,7 @@ private fun GearDialog(existing: Gear?, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Add gear" else "Edit gear") },
+        title = { DialogTitle(if (existing == null) "Add gear" else "Edit gear") },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
                 TextInput(name, { name = it }, "Name (e.g. Nike Metcon 9)")

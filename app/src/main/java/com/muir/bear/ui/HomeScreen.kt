@@ -44,11 +44,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -241,9 +239,9 @@ fun HomeScreen(nav: Nav) {
         else -> null
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    PageList {
         item {
-            Column(Modifier.padding(top = 6.dp, bottom = 2.dp)) {
+            Column(Modifier.padding(top = 12.dp, bottom = 2.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     BearWordmark(Modifier.weight(1f), fontSize = 30.sp)
                     FinePrint(todayDate.format(DateTimeFormatter.ofPattern("EEE d MMM")), Modifier.padding(bottom = 5.dp))
@@ -255,25 +253,25 @@ fun HomeScreen(nav: Nav) {
             item {
                 SectionCard("Workout in progress", onClick = { nav.go(Screen.Workout(w.id)) }) {
                     Text(w.name, style = MaterialTheme.typography.titleLarge)
-                    Muted("Started ${fmtTime(w.startedAt)} · tap to resume")
+                    FinePrint("Started ${fmtTime(w.startedAt)} · tap to resume")
                 }
             }
         }
         if (review?.due == true) item {
             SectionCard("Time to review your program") {
                 Text("Week ${review.weeksDone + 1} of this block", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Muted("Running since ${fmtDay(review.startDay)}. After ${review.reviewWeeks} weeks it's worth a look: what's progressing, what's stalled, how you feel.")
+                FinePrint("Running since ${fmtDay(review.startDay)}. After ${review.reviewWeeks} weeks it's worth a look: what's progressing, what's stalled, how you feel.")
                 Gap(8)
                 BigButton("Make a training report", onClick = { nav.go(Screen.Report) }, secondary = true)
                 Row {
-                    TextButton(onClick = {
+                    CardLink("Reviewed · start new block") {
                         scope.launch { Actions.startNewBlock() }
                         // The new block's lifts and muscles.
                         nav.go(Screen.Block)
-                    }) { Text("Reviewed · start new block") }
-                    TextButton(onClick = {
+                    }
+                    CardLink("Next week") {
                         scope.launch { dao.putSetting(Setting(Settings.PROGRAM_REVIEW_SNOOZE, (today() + 7).toString())) }
-                    }) { Text("Next week") }
+                    }
                 }
             }
         }
@@ -360,7 +358,7 @@ fun HomeScreen(nav: Nav) {
                 Dashboard.Item.BODYWEIGHT -> item {
                     SectionCard("Bodyweight", onClick = { nav.go(Screen.Bodyweight) }) {
                         val latest = bwAvg.lastOrNull()
-                        if (latest == null) Muted("Log your weight to see the trend.") else {
+                        if (latest == null) FinePrint("Log your weight to see the trend.") else {
                             StatLine("7-day average", "${Calc.fmt(latest.second)} kg")
                             StatLine("Target", "${Calc.fmt(bwTarget)} kg (${if (latest.second - bwTarget >= 0) "+" else ""}${Calc.fmt(latest.second - bwTarget)})")
                             Gap(4)
@@ -399,16 +397,16 @@ fun HomeScreen(nav: Nav) {
         // Things that need attention always show, whatever the layout.
         if (gearNudges.isNotEmpty()) item {
             SectionCard("Gear to replace", onClick = { nav.go(Screen.Gear) }) {
-                gearNudges.forEach { Text("⚠ $it", color = MaterialTheme.colorScheme.error) }
+                gearNudges.forEach { Text(it, color = MaterialTheme.colorScheme.primary) }
             }
         }
         if (recentNiggles.isNotEmpty()) item {
             SectionCard("Active niggles (last 14 days)", onClick = { nav.go(Screen.Niggle) }) {
-                recentNiggles.forEach { Muted("${if (it.side == "Centre") "" else it.side + " "}${it.region}: ${it.severity}/10 · ${fmtDate(it.at)}") }
+                recentNiggles.forEach { FinePrint("${if (it.side == "Centre") "" else it.side + " "}${it.region}: ${it.severity}/10 · ${fmtDate(it.at)}") }
             }
         }
         item {
-            TextButton(onClick = { nav.go(Screen.EditToday) }, modifier = Modifier.fillMaxWidth()) { Text("Edit Today") }
+            TextButton(onClick = { nav.go(Screen.EditToday) }, modifier = Modifier.fillMaxWidth()) { Text("Edit Today", style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
@@ -427,7 +425,7 @@ private fun NextSessionCard(templates: List<Template>, finished: List<Workout>, 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(next.name, style = MaterialTheme.typography.titleLarge)
-                Muted(
+                FinePrint(
                     (lastOfIt?.let { "Last done ${fmtDate(it)}" } ?: "Not done yet") +
                         (lastAny?.let { " · last workout ${fmtDate(it.startedAt)}" } ?: ""),
                 )
@@ -442,12 +440,12 @@ private fun NextSessionCard(templates: List<Template>, finished: List<Workout>, 
                         }
                     },
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
-                ) { Text("Start", style = MaterialTheme.typography.titleMedium) }
+                ) { Text("Start") }
             }
         }
         if (workoutActive) {
             Gap(8)
-            Muted("A workout is in progress: finish it first, or resume it above.")
+            FinePrint("A workout is in progress: finish it first, or resume it above.")
         } else if (block != null && block.extras.isNotEmpty()) {
             Gap(6)
             ExtrasRow(block)
@@ -509,7 +507,7 @@ internal fun liftSummaries(sets: List<WorkoutSet>, exercises: Map<Long, Exercise
 @Composable
 private fun BentoTile(t: Tile, modifier: Modifier, onClick: () -> Unit) {
     // At least this tall, and as tall as its text needs when the phone's letters are set larger.
-    Column(modifier.heightIn(min = 176.dp).bentoSurface(glowFor(t.title), onClick).padding(16.dp)) {
+    Column(modifier.heightIn(min = 176.dp).bentoSurface(glowFor(t.title), onClick).padding(Space.card)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 t.title + if (t.done) " ✓" else "",
@@ -526,7 +524,7 @@ private fun BentoTile(t: Tile, modifier: Modifier, onClick: () -> Unit) {
         if (t.value != null) {
             CountUp(t.value, { v -> if (t.decimals > 0) "%.${t.decimals}f".format(v) else "%,d".format(v.roundToInt()) }, big, from = t.from)
         } else {
-            BigNumber(t.text ?: "–", if ((t.text?.length ?: 0) > 4) MaterialTheme.typography.headlineMedium else big, maxLines = 1)
+            BigNumber(t.text ?: "–", if ((t.text?.length ?: 0) > 4) MaterialTheme.typography.headlineSmall else big, maxLines = 1)
         }
         Text(t.unit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         Box(Modifier.weight(1f))

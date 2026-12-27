@@ -9,7 +9,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -73,15 +72,15 @@ fun MorningScreen(nav: Nav) {
     fun title(name: String, done: Boolean) = if (done) "$name ✓" else name
 
     LogScaffold("Good morning", nav) {
-        item { Muted(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM"))) }
+        item { FinePrint(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM"))) }
         lastNight?.let { s ->
             item {
                 SectionCard("Last night", onClick = { nav.go(Screen.SleepNight(s.id)) }) {
                     val inBed = ((s.wakeAt ?: now) - s.bedAt) / 60_000
                     val asleep = SleepNights.asleepMin(s) ?: inBed
-                    BigNumber("${asleep / 60} h ${asleep % 60} min", MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-                    if (s.wakeAt == null) Muted("Finishing last night's analysis…")
-                    else if (s.tracked) Muted("asleep, of ${inBed / 60} h ${inBed % 60} min in bed")
+                    BigNumber("${asleep / 60} h ${asleep % 60} min", MaterialTheme.typography.displaySmall)
+                    if (s.wakeAt == null) FinePrint("Finishing last night's analysis…")
+                    else if (s.tracked) FinePrint("asleep, of ${inBed / 60} h ${inBed % 60} min in bed")
                 }
             }
         }
@@ -134,16 +133,16 @@ fun MorningScreen(nav: Nav) {
                         Text(s.name)
                     }
                 }
-                TextButton(onClick = { nav.go(Screen.Supplements) }) { Text("Reminder times ›") }
+                CardLink("Reminder times ›") { nav.go(Screen.Supplements) }
             }
         }
         item {
             SectionCard(title("Morning HRV", todaysHrv != null)) {
                 if (todaysHrv != null) {
-                    Text("${todaysHrv.rmssdMs.roundToInt()} ms · ${todaysHrv.heartRate.roundToInt()} bpm", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    TextButton(onClick = { nav.go(Screen.Hrv) }) { Text("See readings ›") }
+                    Text("${todaysHrv.rmssdMs.roundToInt()} ms · ${todaysHrv.heartRate.roundToInt()} bpm", style = MaterialTheme.typography.titleSmall)
+                    CardLink("See readings ›") { nav.go(Screen.Hrv) }
                 } else {
-                    Muted("One minute, fingertip on the camera, before you get up.")
+                    FinePrint("One minute, fingertip on the camera, before you get up.")
                     Gap(8)
                     BigButton("Measure HRV", onClick = { nav.go(Screen.Hrv) }, secondary = true)
                 }

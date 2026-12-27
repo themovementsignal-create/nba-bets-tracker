@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +67,7 @@ fun SnackListScreen(nav: Nav) {
                 today.forEach { l ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${l.nameSnapshot} · ${fmtTime(l.loggedAt)}", Modifier.weight(1f))
-                        TextButton(onClick = { scope.launch { FuelStore.removeLog(l) } }) { Text("Undo") }
+                        CardLink("Undo", end = true) { scope.launch { FuelStore.removeLog(l) } }
                     }
                 }
             }
@@ -83,8 +82,8 @@ fun SnackListScreen(nav: Nav) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text((if (f.favourite) "★ " else "") + f.name, style = MaterialTheme.typography.bodyLarge)
-                                Muted(listOfNotNull(f.portion.ifBlank { null }, f.kcal?.let { "$it kcal" }, f.proteinG?.let { "${Calc.fmt(it)} g protein" }).joinToString(" · "))
+                                Text((if (f.favourite) "★ " else "") + f.name)
+                                FinePrint(listOfNotNull(f.portion.ifBlank { null }, f.kcal?.let { "$it kcal" }, f.proteinG?.let { "${Calc.fmt(it)} g protein" }).joinToString(" · "))
                             }
                             OutlinedButton(onClick = {
                                 scope.launch { FuelStore.logSnack(f, LogSource.LIST); justLogged = f.id }
@@ -101,18 +100,16 @@ fun SnackListScreen(nav: Nav) {
         }
         if (archived.isNotEmpty()) item {
             SectionCard {
-                TextButton(onClick = { showArchived = !showArchived }) {
-                    Text("Archived (${archived.size}) ${if (showArchived) "▴" else "▾"}")
-                }
+                CardLink("Archived (${archived.size}) ${if (showArchived) "▴" else "▾"}") { showArchived = !showArchived }
                 if (showArchived) archived.forEach { f ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${f.name} · ${f.portion}", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { scope.launch { dao.updateFoodItem(f.copy(archived = false)) } }) { Text("Restore") }
+                        CardLink("Restore", end = true) { scope.launch { dao.updateFoodItem(f.copy(archived = false)) } }
                     }
                 }
             }
         }
-        item { Muted("Archived snacks stay in past logs but are never suggested.", Modifier.padding(horizontal = 4.dp)) }
+        item { FinePrint("Archived snacks stay in past logs but are never suggested.") }
     }
 
     editing?.let { f ->
@@ -150,7 +147,7 @@ private fun SnackDialog(
     var favourite by remember { mutableStateOf(initial?.favourite ?: false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add snack" else "Edit snack") },
+        title = { DialogTitle(if (initial == null) "Add snack" else "Edit snack") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextInput(name, { name = it }, "Name")
@@ -164,7 +161,7 @@ private fun SnackDialog(
                     NumberField(kcal, { kcal = it }, "kcal", Modifier.weight(1f), decimal = false)
                     NumberField(protein, { protein = it }, "Protein g", Modifier.weight(1f))
                 }
-                Muted("kcal and protein are optional.")
+                FinePrint("kcal and protein are optional.")
                 FilterChip(selected = favourite, onClick = { favourite = !favourite }, label = { Text("★ Favourite (suggested twice as often)") })
                 if (onMove != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onMove(-1) }) { Text("Move up") }

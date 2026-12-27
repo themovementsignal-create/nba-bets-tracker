@@ -339,7 +339,7 @@ class UiTourTest {
         waitFor("Session RPE (how hard was it overall?)")
         tapInDialog("8")
         tapInDialog("Finish")
-        compose.waitUntil(15_000) { compose.onAllNodesWithText("PRs").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Records").fetchSemanticsNodes().isNotEmpty() }
         shot("workout-summary-pr")
         back()
         tab("History")
@@ -366,9 +366,9 @@ class UiTourTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Set: rings", substring = true).fetchSemanticsNodes().isNotEmpty() }
             shot("sleep-alarm-set")
             waitFor("Alarm sound")
-            scrollTo("🌙 Start sleep tracking") // below the fold now the alarm card has more settings
-            tap("🌙 Start sleep tracking")
-            waitFor("Tracking your sleep 🌙")
+            scrollTo("Start sleep tracking") // below the fold now the alarm card has more settings
+            tap("Start sleep tracking")
+            waitFor("Tracking your sleep")
             waitFor("Change alarm time")
             // Let the tracker record a couple of minutes (movement, loudness, snore model).
             Thread.sleep(125_000)
@@ -379,13 +379,13 @@ class UiTourTest {
             waitFor("Good morning")
             shot("morning-after-stop")
             back()
-            waitFor("Good morning — how did you sleep?")
+            waitFor("Good morning. How did you sleep?")
             shot("sleep-morning")
             tap("See last night ›")
             waitFor("Awake in all")
             shot("sleep-night-detail")
             back()
-            waitFor("Good morning — how did you sleep?")
+            waitFor("Good morning. How did you sleep?")
             compose.onAllNodesWithText("4")[0].performClick()
             compose.waitForIdle()
             shot("sleep-rated")
@@ -418,7 +418,7 @@ class UiTourTest {
             compose.waitForIdle()
             shot("supplement-reminder-time")
             tapInDialog("Every day")
-            waitFor("⏰ 08:00")
+            waitFor("08:00")
             scrollTo("15 min")
             tap("15 min")
             compose.waitUntil(15_000) { compose.onAllNodesWithText("Reminder at", substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -506,7 +506,7 @@ class UiTourTest {
             shot("weekly-bottom")
         }
         openFromMore("Training report", "report") {
-            waitFor("sessions a week")
+            waitFor("Sessions a week")
             shot("report-glance")
             scrollTo("Share report")
             // The text itself, behind "Show report text": it must be the report, not an error.
@@ -587,7 +587,7 @@ class UiTourTest {
 
         // ---- Travel mode: hotel gym swaps exercises automatically ----
         tab("Train")
-        tap("Hotel gym ✈")
+        tap("Hotel gym")
         tap("Start")
         waitFor("Session 1 · Athletic Lower · Hotel gym")
         shot("travel-workout")

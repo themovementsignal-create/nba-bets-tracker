@@ -6,13 +6,11 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,15 +40,15 @@ fun ErrorLogScreen(nav: Nav) {
             TextButton(onClick = { ErrorLog.clear(); text = "" }) { Text("Clear") }
         }
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(12.dp).verticalScroll(rememberScrollState())) {
-            Muted("Build ${BuildConfig.VERSION_CODE}. Recent crashes and errors, newest at the bottom. Copy and paste this to Claude when something breaks.")
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = Space.page, vertical = 8.dp)) {
+            FinePrint("Build ${BuildConfig.VERSION_CODE}. Recent crashes and errors, newest at the bottom. Copy and paste this to Claude when something breaks.")
             Gap(8)
-            if (text.isBlank()) Text("No errors logged. 🎉")
+            if (text.isBlank()) Text("No errors logged.")
             else SelectionContainer {
                 Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
             }
             Gap(16)
-            OutlinedButton(onClick = { copy(context, text) }, modifier = Modifier.fillMaxWidth()) { Text("Copy all") }
+            BigButton("Copy all", onClick = { copy(context, text) }, secondary = true)
         }
     }
 }

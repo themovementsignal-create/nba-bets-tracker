@@ -50,7 +50,7 @@ internal class ReadinessHistory(
 internal fun ReadinessCard(result: Readiness.Result?, board: List<Readiness.Reading>, history: ReadinessHistory, checkedIn: Boolean, hrvToday: Boolean, nav: Nav) {
     val breath = rememberBreath()
     Column(
-        Modifier.fillMaxWidth().bentoSurface(MaterialTheme.colorScheme.primary, glowAlpha = 0.08f + 0.10f * breath).padding(horizontal = 14.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().bentoSurface(MaterialTheme.colorScheme.primary, glowAlpha = 0.08f + 0.10f * breath).padding(Space.card),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val n = board.size
@@ -63,7 +63,7 @@ internal fun ReadinessCard(result: Readiness.Result?, board: List<Readiness.Read
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("READINESS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Gap(4)
-                Text(result?.call ?: "Check in", style = if (result == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall)
+                Text(result?.call ?: "Check in", style = MaterialTheme.typography.displaySmall)
                 Gap(4)
                 FinePrint(if (result == null) "to see how ready you are" else listOf(Level.GOOD to "good", Level.NEUTRAL to "fair", Level.POOR to "poor")
                     .mapNotNull { (l, word) -> board.count { it.level == l }.takeIf { it > 0 }?.let { "$it $word" } }.joinToString(", "))
@@ -73,8 +73,8 @@ internal fun ReadinessCard(result: Readiness.Result?, board: List<Readiness.Read
             board.chunked(3).forEach { row -> Row { row.forEach { PartCell(it, history, nav, Modifier.weight(1f)) } } }
         }
         if (!checkedIn || !hrvToday) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            if (!checkedIn) TextButton(onClick = { nav.go(Screen.CheckIn) }) { Text("Check in ›") }
-            if (!hrvToday) TextButton(onClick = { nav.go(Screen.Hrv) }) { Text("Measure HRV ›") }
+            if (!checkedIn) TextButton(onClick = { nav.go(Screen.CheckIn) }) { Text("Check in ›", style = MaterialTheme.typography.bodySmall) }
+            if (!hrvToday) TextButton(onClick = { nav.go(Screen.Hrv) }) { Text("Measure HRV ›", style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

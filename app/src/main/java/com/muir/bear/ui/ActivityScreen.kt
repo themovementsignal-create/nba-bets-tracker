@@ -58,11 +58,11 @@ fun ActivityScreen(nav: Nav) {
             val sum = Stairs.summary(stairs.map { Stairs.Session(it.startedAt.toLocalDate().toEpochDay(), it.floors, it.durationMin) }, weekStart)
             SectionCard("Stairmaster") {
                 BigNumber("%,d floors this week".format(sum.weekFloors), MaterialTheme.typography.displaySmall)
-                Muted(
+                FinePrint(
                     "About %,d m climbed in %d %s.".format(Stairs.metres(sum.weekFloors), sum.weekSessions, if (sum.weekSessions == 1) "session" else "sessions"),
                 )
                 Gap(4)
-                Muted("Best session: ${Stairs.label(sum.bestFloors)}" + (sum.bestPerMin?.let { " · best pace $it floors/min" } ?: ""))
+                FinePrint("Best session: ${Stairs.label(sum.bestFloors)}" + (sum.bestPerMin?.let { " · best pace $it floors/min" } ?: ""))
             }
         }
         item {
@@ -71,7 +71,7 @@ fun ActivityScreen(nav: Nav) {
                 Gap(4)
                 Box {
                     OutlinedButton(onClick = { kindMenu = true }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                        Text(kind, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(kind, Modifier.weight(1f))
                         Text("▾")
                     }
                     DropdownMenu(expanded = kindMenu, onDismissRequest = { kindMenu = false }) {
@@ -92,8 +92,8 @@ fun ActivityScreen(nav: Nav) {
                     val f = floors.toIntOrNull() ?: 0
                     if (f > 0) {
                         val pace = Stairs.perMin(f, duration.toIntOrNull() ?: 0)
-                        Muted("About %,d steps · %,d m up".format(Stairs.steps(f), Stairs.metres(f)) + (pace?.let { " · $it floors/min" } ?: ""))
-                    } else Muted("Optional. One floor is 16 steps, about 3 m.")
+                        FinePrint("About %,d steps · %,d m up".format(Stairs.steps(f), Stairs.metres(f)) + (pace?.let { " · $it floors/min" } ?: ""))
+                    } else FinePrint("Optional. One floor is 16 steps, about 3 m.")
                 }
                 Gap(8)
                 Text("Session RPE (1 = very easy, 10 = maximal)")
@@ -116,7 +116,7 @@ fun ActivityScreen(nav: Nav) {
                         notes = ""; rpe = null; floors = ""; saved = true
                     }
                 })
-                if (rpe != null && min != null) Muted("Load: ${rpe!! * min} (RPE × minutes)")
+                if (rpe != null && min != null) FinePrint("Load: ${rpe!! * min} (RPE × minutes)")
             }
         }
         items(list, key = { it.id }) { a ->

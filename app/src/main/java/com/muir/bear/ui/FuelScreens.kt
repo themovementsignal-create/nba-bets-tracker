@@ -91,10 +91,10 @@ private fun FuelTodayCard(nav: Nav) {
                 color = if (day.goalMet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
             HGap(10)
-            Muted("Goal: ${(day.applicable - 1).coerceAtLeast(0)} of ${day.applicable} most days", Modifier.padding(bottom = 4.dp))
+            FinePrint("Goal: ${(day.applicable - 1).coerceAtLeast(0)} of ${day.applicable} most days", Modifier.padding(bottom = 4.dp))
         }
         val phase = rememberPhase()
-        if (phase.cut) Muted(phase.line())
+        if (phase.cut) FinePrint(phase.line())
         Gap(8)
         live.forEach { r ->
             val check = byRule[r.id]
@@ -110,8 +110,8 @@ private fun FuelTodayCard(nav: Nav) {
         }
         Gap(6)
         val snacks = logs.filter { it.slot == com.muir.bear.data.MealSlot.SNACK }
-        snacks.forEach { Muted("Snack: ${it.nameSnapshot} · ${fmtTime(it.loggedAt)}") }
-        TextButton(onClick = { nav.go(Screen.Snacks) }) { Text(if (snacks.isEmpty()) "Log a snack ›" else "Snack list ›") }
+        snacks.forEach { FinePrint("Snack: ${it.nameSnapshot} · ${fmtTime(it.loggedAt)}") }
+        CardLink(if (snacks.isEmpty()) "Log a snack ›" else "Snack list ›") { nav.go(Screen.Snacks) }
     }
 }
 
@@ -131,15 +131,15 @@ private fun FuelRuleRow(rule: FuelRule, check: FuelCheck?, applies: Boolean, onA
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
-                rule.label, style = MaterialTheme.typography.bodyLarge,
+                rule.label,
                 color = if (applies) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (!applies) Muted("Rest day: doesn't count")
-            else if (check?.source == "AUTO") Muted("Ticked for you · tap to change")
+            if (!applies) FinePrint("Rest day: doesn't count")
+            else if (check?.source == "AUTO") FinePrint("Ticked for you · tap to change")
         }
         if (rule.kind == RuleKind.COUNTER) {
             SmallSquareButton("−") { onAction(RuleAction.Count(value - 1)) }
-            Text("$value/${rule.target}", Modifier.width(52.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium,
+            Text("$value/${rule.target}", Modifier.width(52.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall,
                 color = if (hit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             SmallSquareButton("+") { onAction(RuleAction.Count(value + 1)) }
         } else {
@@ -193,7 +193,7 @@ fun FuelWeekScreen(nav: Nav) {
                     TextButton(onClick = { weekStart -= 7 }) { Text("‹") }
                     Text(
                         "Week of ${fmtDay(days.first())}", Modifier.weight(1f),
-                        textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall,
                     )
                     TextButton(onClick = { weekStart += 7 }, enabled = days.last().isBefore(today)) { Text("›") }
                 }
@@ -227,7 +227,7 @@ fun FuelWeekScreen(nav: Nav) {
                 }
                 Gap(4)
                 Row {
-                    Muted("Score", Modifier.weight(1f))
+                    FinePrint("Score", Modifier.weight(1f))
                     days.forEach { d ->
                         val s = scores[d]
                         Text(
@@ -241,9 +241,8 @@ fun FuelWeekScreen(nav: Nav) {
                 val good = FuelScore.goodDays(scores.values.toList())
                 Text(
                     "5+ of 6 on $good ${if (good == 1) "day" else "days"} ${if (days.last().isBefore(today)) "that week" else "this week"}.",
-                    style = MaterialTheme.typography.bodyLarge,
                 )
-                Muted("On rest days the shake rule drops out, so 4 of 5 counts.")
+                FinePrint("On rest days the shake rule drops out, so 4 of 5 counts.")
             }
         }
         item { BigButton("Snack list", onClick = { nav.go(Screen.Snacks) }, secondary = true) }
@@ -251,7 +250,7 @@ fun FuelWeekScreen(nav: Nav) {
         val snacks = logs.filter { it.slot == com.muir.bear.data.MealSlot.SNACK }
         if (snacks.isNotEmpty()) item {
             SectionCard("Snacks") {
-                snacks.sortedByDescending { it.loggedAt }.forEach { Muted("${fmtDay(LocalDate.parse(it.date))} · ${it.nameSnapshot}") }
+                snacks.sortedByDescending { it.loggedAt }.forEach { FinePrint("${fmtDay(LocalDate.parse(it.date))} · ${it.nameSnapshot}") }
             }
         }
     }
@@ -323,23 +322,23 @@ fun FuelSettingsScreen(nav: Nav) {
             SectionCard("Rules") {
                 rules.forEach { r ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(r.label, Modifier.weight(1f).clickable { editRule = r }, style = MaterialTheme.typography.bodyLarge)
+                        Text(r.label, Modifier.weight(1f).clickable { editRule = r })
                         Switch(checked = r.enabled, onCheckedChange = { on -> scope.launch { dao.updateFuelRule(r.copy(enabled = on)) } })
                     }
                 }
-                Muted("Tap a rule to change its wording. Rules that are off don't count.")
+                FinePrint("Tap a rule to change its wording. Rules that are off don't count.")
             }
         }
         item {
             SectionCard("Afternoon snack prompt") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Prompt me", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text("Prompt me", Modifier.weight(1f))
                     Switch(checked = promptOn, onCheckedChange = { put(Settings.FUEL_PROMPT_ON, if (it) "1" else "0", reschedule = true) })
                 }
                 if (promptOn) {
-                    TextButton(onClick = { pickTime = Settings.FUEL_PROMPT_WEEKDAY }) { Text("Weekdays at ${SnackPrompt.fmt(weekday)}") }
-                    TextButton(onClick = { pickTime = Settings.FUEL_PROMPT_WEEKEND }) { Text("Weekends at ${SnackPrompt.fmt(weekend)}") }
-                    Muted("One suggestion from your snack list, with Log it, Something else and Skip today. No prompt once a snack is logged.")
+                    CardLink("Weekdays at ${SnackPrompt.fmt(weekday)}") { pickTime = Settings.FUEL_PROMPT_WEEKDAY }
+                    CardLink("Weekends at ${SnackPrompt.fmt(weekend)}") { pickTime = Settings.FUEL_PROMPT_WEEKEND }
+                    FinePrint("One suggestion from your snack list, with Log it, Something else and Skip today. No prompt once a snack is logged.")
                 }
             }
         }
@@ -360,7 +359,7 @@ fun FuelSettingsScreen(nav: Nav) {
                     Gap(6)
                     Text(phase.line())
                     phase.start?.let { st ->
-                        Muted("From ${fmtDay(st)}" + (phase.end?.let { " to ${fmtDay(it)}" } ?: ""))
+                        FinePrint("From ${fmtDay(st)}" + (phase.end?.let { " to ${fmtDay(it)}" } ?: ""))
                         Gap(4)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(4, 8, 12, 16).forEach { w ->
@@ -368,10 +367,10 @@ fun FuelSettingsScreen(nav: Nav) {
                                 FilterChip(selected = phase.end == end, onClick = { put(Settings.FUEL_PHASE_END, end.toString()) }, label = { Text("$w wk") })
                             }
                         }
-                        TextButton(onClick = { put(Settings.FUEL_PHASE_START, LocalDate.now().toString()) }) { Text("Restart from today") }
+                        CardLink("Restart from today") { put(Settings.FUEL_PHASE_START, LocalDate.now().toString()) }
                     }
                 }
-                Muted("For now the phase only changes the words on the Fuel card.")
+                FinePrint("For now the phase only changes the words on the Fuel card.")
             }
         }
     }
@@ -380,7 +379,7 @@ fun FuelSettingsScreen(nav: Nav) {
         var label by remember(r.id) { mutableStateOf(r.label) }
         AlertDialog(
             onDismissRequest = { editRule = null },
-            title = { Text("Rule wording") },
+            title = { DialogTitle("Rule wording") },
             text = { TextInput(label, { label = it }, "Rule") },
             confirmButton = {
                 TextButton(enabled = label.isNotBlank(), onClick = {
@@ -396,7 +395,7 @@ fun FuelSettingsScreen(nav: Nav) {
         val state = rememberTimePickerState(initialHour = start / 60, initialMinute = start % 60, is24Hour = true)
         AlertDialog(
             onDismissRequest = { pickTime = null },
-            title = { Text(if (key == Settings.FUEL_PROMPT_WEEKEND) "Weekend prompt" else "Weekday prompt") },
+            title = { DialogTitle(if (key == Settings.FUEL_PROMPT_WEEKEND) "Weekend prompt" else "Weekday prompt") },
             text = { TimePicker(state = state) },
             confirmButton = {
                 TextButton(onClick = {

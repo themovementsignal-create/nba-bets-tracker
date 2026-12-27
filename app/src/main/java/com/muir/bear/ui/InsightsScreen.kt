@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,9 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.muir.bear.Graph
 import com.muir.bear.data.Activity
 import com.muir.bear.data.Exercise
-import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.SessionType
-import com.muir.bear.data.Settings
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSummary
 import com.muir.bear.data.WorkoutSet
@@ -36,7 +33,6 @@ import com.muir.bear.domain.SleepNights
 import com.muir.bear.domain.Muscles
 import com.muir.bear.domain.Strength
 import com.muir.bear.domain.TrainingLoad
-import com.muir.bear.domain.asLift
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -124,7 +120,7 @@ fun InsightsScreen(nav: Nav) {
                 val days = (13 downTo 0).map { today - it }
                 val byDay = nights.associateBy { it.day }
                 val shown = days.map { byDay[it] }
-                if (shown.all { it == null }) Muted("Track or log a few nights to see this.") else {
+                if (shown.all { it == null }) FinePrint("Track or log a few nights to see this.") else {
                     val initial = days.map { LocalDate.ofEpochDay(it).dayOfWeek.name.take(1) }
                     BarChart(
                         shown.map { it?.hours?.toFloat() ?: 0f }, initial, value = { "%.1f h".format(it) }, name = { fmtDay(days[it]) },
@@ -156,7 +152,7 @@ fun InsightsScreen(nav: Nav) {
                             FinePrint("Bedtime varies by about ${spread.bedSpreadMin.roundToInt()} min, wake time by ${spread.wakeSpreadMin.roundToInt()}. Under 30 helps recovery.")
                         }
                     }
-                    HowItWorks { Muted("Sleep debt is how far the week's total falls short of the ${Calc.fmt(sleepNeed)} h you need; a long night pays back a short one. Set your need in Targets & settings.") }
+                    HowItWorks { FinePrint("Sleep debt is how far the week's total falls short of the ${Calc.fmt(sleepNeed)} h you need; a long night pays back a short one. Set your need in Targets & settings.") }
                 }
             }
         }
@@ -165,7 +161,7 @@ fun InsightsScreen(nav: Nav) {
         item {
             SectionCard("Fitness and fatigue") {
                 val last = loadDays.lastOrNull()
-                if (last == null) Muted("Finish a workout with a session RPE to start this.") else {
+                if (last == null) FinePrint("Finish a workout with a session RPE to start this.") else {
                     val into = Insights.carriedInto(loadDays, today)
                     val now = into.lastOrNull() ?: last
                     Text(Insights.formLabel(into), style = MaterialTheme.typography.titleMedium)
@@ -185,7 +181,7 @@ fun InsightsScreen(nav: Nav) {
                     ))
                     Gap(6)
                     FinePrint("As you started today.")
-                    HowItWorks { Muted("Load = session RPE × minutes. Fitness is your average over about six weeks, fatigue over about one; form is the gap between them at the start of the day. Banister's model, as used by TrainingPeaks. It only sees load, so trust how you feel over it. A session you didn't rate gets your usual rating.") }
+                    HowItWorks { FinePrint("Load = session RPE × minutes. Fitness is your average over about six weeks, fatigue over about one; form is the gap between them at the start of the day. Banister's model, as used by TrainingPeaks. It only sees load, so trust how you feel over it. A session you didn't rate gets your usual rating.") }
                 }
             }
         }
@@ -205,13 +201,13 @@ fun InsightsScreen(nav: Nav) {
         item {
             SectionCard("Hard sets per muscle") {
                 val d = data
-                if (d == null) Muted("Loading…") else {
+                if (d == null) FinePrint("Loading…") else {
                     val volumeSets = remember(d) { volumeSets(d.sets, d.exercises, d.workouts) }
                     val weekStart = Calc.mondayOf(LocalDate.now()).toEpochDay()
                     val thisWeek = Insights.setsPerMuscle(volumeSets, weekStart, today)
                     val fourWeeks = Insights.setsPerMuscle(volumeSets, weekStart - 28, weekStart - 1).mapValues { it.value / 4 }
                     val muscles = Muscles.all.filter { (thisWeek[it] ?: 0.0) > 0 || (fourWeeks[it] ?: 0.0) > 0 }
-                    if (muscles.isEmpty()) Muted("Log some workouts to see this.") else {
+                    if (muscles.isEmpty()) FinePrint("Log some workouts to see this.") else {
                         muscles.forEach { m -> MuscleRow(Muscles.label(m), thisWeek[m] ?: 0.0, fourWeeks[m] ?: 0.0) }
                         Gap(6)
                         FinePrint("Bar: this week. Tick: your average over the 4 weeks before. Shaded: 10 to 20 sets, a good aim. Fewer still builds muscle, more slowly.")
@@ -222,7 +218,7 @@ fun InsightsScreen(nav: Nav) {
                             Gap(6)
                             FinePrint("Not counted, as Bear doesn't know what they work: ${untagged.joinToString(", ") { it.name }}. Edit the exercise to add its muscles.")
                         }
-                        HowItWorks { Muted("Hard sets are working sets at RPE 7+ (or not rated). Main muscle counts 1, a muscle that also works counts ½.") }
+                        HowItWorks { FinePrint("Hard sets are working sets at RPE 7+ (or not rated). Main muscle counts 1, a muscle that also works counts ½.") }
                     }
                 }
             }
@@ -232,12 +228,12 @@ fun InsightsScreen(nav: Nav) {
         item {
             SectionCard("Strength trends") {
                 val d = data
-                if (d == null) Muted("Loading…") else {
+                if (d == null) FinePrint("Loading…") else {
                     val lifts = remember(d, today) {
                         liftSummaries(d.sets, d.exercises, d.workouts.filterValues { it.endedAt != null }.mapValues { it.value.startedAt.toLocalDate().toEpochDay() }, today)
                             .filter { it.second.trend != null }.take(8)
                     }
-                    if (lifts.isEmpty()) Muted("Lifts done in the last 4 weeks will show here.") else {
+                    if (lifts.isEmpty()) FinePrint("Lifts done in the last 4 weeks will show here.") else {
                         lifts.forEach { (e, s) -> LiftRow(e.name, s.note, "${s.kg.roundToInt()} kg", s.points, today - LiftTrend.WEEKS * 7, today, s.up) { nav.go(Screen.ExerciseDetail(e.id)) } }
                         Gap(4)
                         FinePrint("Best estimated 1RM in the last 4 weeks, counting the reps you had left. Good to about 5%, so small changes are noise.")
@@ -255,7 +251,7 @@ fun InsightsScreen(nav: Nav) {
                 FinePrint("Drifting up over several days, with HRV drifting down, usually means you need more recovery.")
             }
         }
-        item { Muted("Built from what you log. Estimates for spotting trends, not lab measurements.") }
+        item { FinePrint("Built from what you log. Estimates for spotting trends, not lab measurements.") }
     }
 }
 

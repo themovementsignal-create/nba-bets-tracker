@@ -5,7 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,7 +73,7 @@ fun DataScreen(nav: Nav) {
     LogScaffold("Backup, export & import", nav) {
         item {
             SectionCard("Export / share") {
-                Muted("Creates a full JSON backup plus a workouts CSV and opens the share sheet (Drive, email, Files…).")
+                FinePrint("Creates a full JSON backup plus a workouts CSV and opens the share sheet (Drive, email, Files…).")
                 Gap(8)
                 BigButton("Share backup + CSV", enabled = !busy, onClick = {
                     scope.launch {
@@ -92,38 +91,36 @@ fun DataScreen(nav: Nav) {
         }
         item {
             SectionCard("Import from Strong") {
-                Muted("In Strong: Settings → Export data. Then pick the CSV here. Re-importing the same file skips workouts already imported.")
+                FinePrint("In Strong: Settings → Export data. Then pick the CSV here. Re-importing the same file skips workouts already imported.")
                 Gap(8)
                 BigButton("Choose Strong CSV…", enabled = !busy, onClick = { importStrong.launch(arrayOf("text/*", "application/*", "*/*")) })
             }
         }
         item {
             SectionCard("Import training templates", onClick = { nav.go(Screen.ImportTemplates) }) {
-                Muted("Add new sessions from a CSV or JSON file (a spreadsheet, or a plan written by an AI chat). Nothing already here is changed.")
+                FinePrint("Add new sessions from a CSV or JSON file (a spreadsheet, or a plan written by an AI chat). Nothing already here is changed.")
             }
         }
         item {
             SectionCard("Restore") {
-                Muted("Replaces ALL current data with a backup file. A safety backup of the current data is made first.")
+                FinePrint("Replaces ALL current data with a backup file. A safety backup of the current data is made first.")
                 Gap(8)
                 BigButton("Restore from backup file…", secondary = true, enabled = !busy, onClick = { pickRestore.launch(arrayOf("application/json", "text/*", "*/*")) })
                 if (autoBackups.isNotEmpty()) {
                     Gap(8)
-                    Muted("Daily backups on this phone (also in Android's own backup). Tap one to restore it:")
+                    FinePrint("Daily backups on this phone (also in Android's own backup). Tap one to restore it:")
                     autoBackups.forEach { f ->
                         val what = when {
                             f.name.startsWith(Backups.BEFORE_RESTORE) -> "Undo the last restore: "
                             f.name.startsWith(Backups.BEFORE_TIDY) -> "Before exercises were joined or corrected: "
                             else -> ""
                         }
-                        TextButton(enabled = !busy, onClick = {
+                        CardLink(what + "${fmtDateTime(f.lastModified())} (${"%.1f".format(f.length() / 1_048_576.0)} MB)", enabled = !busy) {
                             scope.launch {
                                 pendingRestore = try { withContext(Dispatchers.IO) { DataIO.readBackup(f) } } catch (e: Exception) {
                                     ErrorLog.log("DATA", "Couldn't read ${f.name}", e); message = "Couldn't read that backup."; null
                                 }
                             }
-                        }) {
-                            Text(what + "${fmtDateTime(f.lastModified())} (${"%.1f".format(f.length() / 1_048_576.0)} MB)")
                         }
                     }
                 }

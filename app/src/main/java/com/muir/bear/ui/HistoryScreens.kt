@@ -6,29 +6,24 @@ import com.muir.bear.data.isWarmup
 import com.muir.bear.domain.scoreText
 import com.muir.bear.domain.setScore
 import com.muir.bear.domain.setVolume
-import com.muir.bear.domain.scoreLabel
 import com.muir.bear.domain.describeSet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muir.bear.Graph
@@ -128,13 +122,9 @@ fun fmtVolume(kg: Double): String = "%,d kg".format(kg.roundToLong())
 fun HistoryScreen(nav: Nav) {
     var tab by rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Workouts", "Exercises").forEachIndexed { i, label ->
-                if (i == tab) Button(onClick = { tab = i }, modifier = Modifier.weight(1f)) { Text(label) }
-                else OutlinedButton(onClick = { tab = i }, modifier = Modifier.weight(1f)) { Text(label) }
-            }
-        }
-        if (tab == 0) WorkoutList(nav) else ExerciseList(nav, showTitle = false)
+        TabTitle("History", Modifier.padding(start = Space.page, end = Space.page, top = 8.dp))
+        Segments(listOf("Workouts", "Exercises"), tab, Modifier.padding(horizontal = Space.page)) { tab = it }
+        if (tab == 0) WorkoutList(nav) else ExerciseList(nav)
     }
 }
 
@@ -148,38 +138,37 @@ private fun WorkoutList(nav: Nav) {
     LaunchedEffect(allSets.size) { exercises = dao.allExercises().associateBy { it.id } }
     val setsByWorkout = allSets.groupBy { it.set.workoutId }
     if (summaries.isEmpty()) {
-        Muted("No finished workouts yet. Start one from the Train tab, or import your Strong history in More → Backup & import.", Modifier.padding(16.dp))
+        FinePrint("No finished workouts yet. Start one from the Train tab, or import your Strong history in More → Backup & import.", Modifier.padding(16.dp))
         return
     }
-    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    PageList {
         items(summaries, key = { it.workout.id }) { s ->
             val w = s.workout
             SectionCard(onClick = { nav.go(Screen.WorkoutDetail(w.id)) }) {
-                Text(w.name, style = MaterialTheme.typography.titleLarge)
-                val dur = s.minutes.toLong()
-                Muted(
-                    "${fmtDateTime(w.startedAt)} · ${fmtMinutes(dur)}" +
-                        (s.volume?.takeIf { it > 0 }?.let { " · ${fmtVolume(it)}" } ?: "") +
-                        (w.rpe?.let { " · RPE $it" } ?: "")
-                )
                 val groups = setsByWorkout[w.id].orEmpty().groupBy { it.set.exerciseOrder }.toSortedMap().values
+                Text(w.name, style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FinePrint(
+                        "${fmtDateTime(w.startedAt)} · ${fmtMinutes(s.minutes.toLong())}" +
+                            (s.volume?.takeIf { it > 0 }?.let { " · ${fmtVolume(it)}" } ?: "") +
+                            (w.rpe?.let { " · RPE\u00a0$it" } ?: ""),
+                        Modifier.weight(1f),
+                    )
+                    if (groups.isNotEmpty()) FinePrint("Best set")
+                }
                 if (groups.isNotEmpty()) {
                     Gap(8)
-                    Row {
-                        Text("Exercise", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Best set", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                     groups.take(6).forEach { g ->
                         val ex = exercises[g.first().set.exerciseId]
                         val type = ex?.type ?: ExerciseType.WEIGHT_REPS
                         val working = g.filter { !it.set.isWarmup }.ifEmpty { g }
                         val best = working.maxByOrNull { setScore(type, it.set, bodyKg) }
-                        Row {
-                            Text("${working.size} × ${ex?.name ?: "…"}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (best != null) Text(describeSet(type, best.set), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("${working.size} × ${ex?.name ?: "…"}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (best != null) FinePrint(describeSet(type, best.set))
                         }
                     }
-                    if (groups.size > 6) Muted("+ ${groups.size - 6} more")
+                    if (groups.size > 6) FinePrint("+ ${groups.size - 6} more", Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -212,11 +201,7 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
         }
     }) { padding ->
         val w = workout
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        PageList(Modifier.padding(padding)) {
             if (w != null) {
                 val done = sets.filter { it.completed }
                 val minutes = TrainingLoad.minutes(w.startedAt, w.endedAt ?: System.currentTimeMillis(), done.mapNotNull { it.completedAt }.maxOrNull().takeIf { w.endedAt != null })
@@ -233,53 +218,40 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                     .maxByOrNull { it.startedAt }
                     ?.let { lt -> summaries.firstOrNull { it.workout.id == lt.id }?.volume }
                 item {
-                    Column(Modifier.padding(horizontal = 4.dp)) {
-                        Muted(fmtDateTime(w.startedAt) + " · " + fmtMinutes(minutes.toLong()))
-                        w.rpe?.let { Muted("Session RPE $it · load ${it * minutes}") }
-                    }
-                }
-                item {
-                    Column(Modifier.fillMaxWidth().bentoSurface(MaterialTheme.colorScheme.primary, glowAlpha = 0.22f).padding(20.dp)) {
-                        CardLabel("Total lifted")
-                        Gap(8)
-                        CountUp(volume, { "%,d".format(it.roundToLong()) }, MaterialTheme.typography.displayLarge, from = 0.0)
-                        val today = w.startedAt.toLocalDate() == java.time.LocalDate.now()
-                        val change = lastTime?.takeIf { it > 0 }?.let { ((volume - it) / it * 100).roundToInt() }
-                        Muted(
-                            (if (today) "kg borne today" else "kg borne") + when {
-                                change == null -> ""
-                                change > 0 -> " · ▲ $change% on last time"
-                                change < 0 -> " · ${-change}% less than last time"
-                                else -> " · same as last time"
-                            },
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FinePrint(fmtDateTime(w.startedAt) + (w.rpe?.let { " · RPE $it · load ${it * minutes}" } ?: ""))
+                        Gap(4)
+                        if (volume > 0) {
+                            val change = lastTime?.takeIf { it > 0 }?.let { ((volume - it) / it * 100).roundToInt() }
+                            FinePrint("Total lifted")
+                            CountUp(volume, ::fmtVolume, MaterialTheme.typography.displayMedium, from = 0.0)
+                            if (change != null) FinePrint(if (change > 0) "$change% more than last time" else if (change < 0) "${-change}% less than last time" else "Same as last time")
+                            Gap(8)
+                        }
+                        Figures(
+                            listOf(
+                                Figure("Time", fmtMinutes(minutes.toLong())), Figure("Sets", done.size.toString()),
+                                Figure("Exercises", done.map { it.exerciseId }.distinct().size.toString()),
+                            )
                         )
                     }
                 }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SummaryTile("Sets", done.size.toString(), Modifier.weight(1f))
-                        SummaryTile("PRs", prs.size.toString(), Modifier.weight(1f)) { if (prs.isNotEmpty()) Trophy(18.dp) }
-                    }
-                }
                 if (prs.isNotEmpty()) item {
-                    SectionCard("What moved") {
+                    Column {
+                        Text("Records", style = MaterialTheme.typography.titleMedium)
                         prs.forEach { (exId, bar, best) ->
                             val ex = exercises[exId]
-                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                                Text(ex?.name ?: "…", Modifier.weight(1f))
-                                Text(
-                                    if (ex?.type == ExerciseType.WEIGHT_REPS) "est. 1RM ${Calc.fmt(halfKg(bar))} → ${Calc.fmt(halfKg(best))} kg" else "${scoreText(ex?.type.orEmpty(), bar)} → ${scoreText(ex?.type.orEmpty(), best)}",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                            Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Trophy(18.dp)
+                                Text(ex?.name ?: "…", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                FinePrint(if (ex?.type == ExerciseType.WEIGHT_REPS) "1RM ${Calc.fmt(halfKg(bar))} → ${Calc.fmt(halfKg(best))} kg" else "${scoreText(ex?.type.orEmpty(), bar)} → ${scoreText(ex?.type.orEmpty(), best)}")
                             }
                         }
                     }
                 }
                 if (w.notes.isNotBlank() || w.endedAt == null) item {
                     SectionCard {
-                        if (w.notes.isNotBlank()) Text(w.notes)
+                        if (w.notes.isNotBlank()) Text(w.notes, style = MaterialTheme.typography.bodyMedium)
                         if (w.endedAt == null) {
                             if (w.notes.isNotBlank()) Gap(8)
                             BigButton("Resume workout", onClick = { nav.replace(Screen.Workout(w.id)) })
@@ -296,9 +268,9 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                 SectionCard(ex?.name ?: "…", onClick = ex?.let { { nav.go(Screen.ExerciseDetail(it.id)) } }) {
                     group.sortedBy { it.setIndex }.forEachIndexed { i, s ->
                         val isPr = s == bestHere && prBar > 0 && setScore(type, s, bodyKg) > prBar
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${if (s.isWarmup) "W" else (i + 1).toString()}  ", fontWeight = FontWeight.Bold)
-                            Text(describeSet(type, s), Modifier.weight(1f))
+                        Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            FinePrint(if (s.isWarmup) "W" else (i + 1).toString(), Modifier.width(22.dp))
+                            Text(describeSet(type, s), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             if (isPr) Trophy(16.dp)
                         }
                     }
@@ -316,40 +288,27 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
     }
 }
 
-@Composable
-private fun SummaryTile(label: String, value: String, modifier: Modifier, mark: @Composable () -> Unit = {}) {
-    Column(modifier.bentoSurface(glowFor(label)).padding(16.dp)) {
-        CardLabel(label)
-        Gap(6)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigNumber(value, MaterialTheme.typography.displaySmall)
-            mark()
-        }
-    }
-}
-
 // ---------- Exercise library ----------
 
 @Composable
 fun ExercisesScreen(nav: Nav) {
     Scaffold(topBar = { AppTopBar("Exercise library", onBack = { nav.back() }) }) { padding ->
-        Column(Modifier.padding(padding)) { ExerciseList(nav, showTitle = false) }
+        Column(Modifier.padding(padding)) { ExerciseList(nav) }
     }
 }
 
 @Composable
-private fun ExerciseList(nav: Nav, showTitle: Boolean) {
+private fun ExerciseList(nav: Nav) {
     val exercises by Graph.dao.exercises().collectAsState(initial = emptyList())
     var query by remember { mutableStateOf("") }
     val filtered = exercises.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
-    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (showTitle) item { Text("Exercises", style = MaterialTheme.typography.headlineMedium) }
+    PageList(gap = 4.dp) {
         item { TextInput(query, { query = it }, "Search exercises") }
-        item { BigButton("+ New custom exercise", onClick = { nav.go(Screen.ExerciseEdit(null)) }, secondary = true) }
+        item { CardLink("+ New custom exercise") { nav.go(Screen.ExerciseEdit(null)) } }
         items(filtered, key = { it.id }) { e ->
-            Column(Modifier.fillMaxWidth().clickable { nav.go(Screen.ExerciseDetail(e.id)) }.padding(vertical = 10.dp)) {
-                Text(e.name, style = MaterialTheme.typography.bodyLarge)
-                Muted(ExerciseType.label(e.type) + if (e.isCustom) " · custom" else "")
+            Column(Modifier.fillMaxWidth().clickable { nav.go(Screen.ExerciseDetail(e.id)) }.padding(vertical = 8.dp)) {
+                Text(e.name, style = MaterialTheme.typography.titleSmall)
+                FinePrint(ExerciseType.label(e.type) + if (e.isCustom) " · custom" else "")
             }
         }
     }
@@ -393,11 +352,7 @@ fun ExerciseEditScreen(exerciseId: Long?, nav: Nav) {
 
     Scaffold(topBar = { AppTopBar(if (exerciseId == null) "New exercise" else "Edit exercise", onBack = { nav.back() }) }) { padding ->
         if (!loaded) return@Scaffold
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        PageList(Modifier.padding(padding)) {
             item { TextInput(name, { name = it }, "Name") }
             item {
                 SectionCard("Type") {
@@ -414,7 +369,7 @@ fun ExerciseEditScreen(exerciseId: Long?, nav: Nav) {
                     ChipGroup(Equipment.all, equipment, Equipment::label) { tag ->
                         equipment = if (tag in equipment) equipment - tag else equipment + tag
                     }
-                    Muted("Used to swap exercises automatically at venues that lack this equipment.")
+                    FinePrint("Used to swap exercises automatically at venues that lack this equipment.")
                 }
             }
             item {
@@ -430,10 +385,10 @@ fun ExerciseEditScreen(exerciseId: Long?, nav: Nav) {
                         secondary = if (m in secondary) secondary - m else secondary + m
                         muscles = muscles - m
                     }
-                    TextButton(enabled = name.isNotBlank(), onClick = {
+                    CardLink("Suggest from name", enabled = name.isNotBlank()) {
                         MuscleData.lookup(name)?.let { muscles = it.primary.toSet(); secondary = it.secondary.toSet() }
-                    }) { Text("Suggest from name") }
-                    Muted("Used to count weekly hard sets per muscle. Main = 1 set, also works = ½ set.")
+                    }
+                    FinePrint("Used to count weekly hard sets per muscle. Main = 1 set, also works = ½ set.")
                 }
             }
             item { NumberField(rest, { rest = it }, "Rest timer (seconds)", Modifier.fillMaxWidth(), decimal = false) }
@@ -450,18 +405,18 @@ fun ExerciseEditScreen(exerciseId: Long?, nav: Nav) {
                     alts.forEach { a ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(a.name, Modifier.weight(1f))
-                            DangerTextButton("Remove") {
+                            CardLink("Remove", danger = true, end = true) {
                                 scope.launch { dao.deleteAlt(exerciseId, a.id); alts = dao.alternatives(exerciseId) }
                             }
                         }
                     }
-                    TextButton(onClick = { pickingAlt = true }) { Text("+ Add alternative") }
+                    CardLink("+ Add alternative") { pickingAlt = true }
                 }
             }
             if (exerciseId != null) item {
                 SectionCard("Same exercise, two names?") {
-                    Muted("Brings the other one's sets, records and templates here, so its history isn't split.")
-                    TextButton(onClick = { pickingJoin = true }) { Text("Join another exercise into this one") }
+                    FinePrint("Brings the other one's sets, records and templates here, so its history isn't split.")
+                    CardLink("Join another exercise into this one") { pickingJoin = true }
                     joined?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
                 }
             }

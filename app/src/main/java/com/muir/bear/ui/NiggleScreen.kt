@@ -85,8 +85,8 @@ private fun BodyMap(selected: Region?, onSelect: (Region) -> Unit) {
                     .clickable { onSelect(r) },
             )
         }
-        Text("L", Modifier.offset(x = 4.dp, y = 4.dp), style = MaterialTheme.typography.titleMedium)
-        Text("R", Modifier.offset(x = w - 20.dp, y = 4.dp), style = MaterialTheme.typography.titleMedium)
+        FinePrint("L", Modifier.offset(x = 4.dp, y = 4.dp))
+        FinePrint("R", Modifier.offset(x = w - 20.dp, y = 4.dp))
     }
 }
 
@@ -105,7 +105,7 @@ fun NiggleScreen(nav: Nav) {
             SectionCard("Where? (mirror view: your left is on the left)") {
                 BodyMap(region) { region = it }
                 Gap(8)
-                Text(region?.let { "${it.side} ${it.name}".removePrefix("Centre ") } ?: "Tap a dot", style = MaterialTheme.typography.titleLarge)
+                Text(region?.let { "${it.side} ${it.name}".removePrefix("Centre ") } ?: "Tap a dot", style = MaterialTheme.typography.titleMedium)
                 if (region != null && region!!.side != "Centre") {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Left", "Right", "Both").forEach { side ->

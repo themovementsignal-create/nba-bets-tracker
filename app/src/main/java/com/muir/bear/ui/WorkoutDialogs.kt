@@ -47,7 +47,7 @@ internal fun FinishDialog(unfinished: Int, onDismiss: () -> Unit, onFinish: (Int
     var notes by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Finish workout") },
+        title = { DialogTitle("Finish workout") },
         text = {
             Column {
                 if (unfinished > 0) {
@@ -97,7 +97,7 @@ fun ExercisePickerDialog(
     val exact = q.isNotEmpty() && all.any { it.name.equals(q, ignoreCase = true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { DialogTitle(title) },
         text = {
             Column {
                 TextInput(query, { query = it }, "Search")
@@ -112,8 +112,8 @@ fun ExercisePickerDialog(
                             Text("＋", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                             HGap(12)
                             Column {
-                                Text(if (q.isEmpty()) "New exercise" else "Create \u201c$q\u201d", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
-                                Muted(if (q.isEmpty()) "Not in your library yet" else "Adds it to your library and here")
+                                Text(if (q.isEmpty()) "New exercise" else "Create \u201c$q\u201d", color = MaterialTheme.colorScheme.primary)
+                                FinePrint(if (q.isEmpty()) "Not in your library yet" else "Adds it to your library and here")
                             }
                         }
                     }
@@ -152,7 +152,7 @@ private fun CreateExerciseDialog(startName: String, onDismiss: () -> Unit, onCre
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New exercise") },
+        title = { DialogTitle("New exercise") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 TextInput(name, { name = it }, "Name")
@@ -180,7 +180,7 @@ private fun CreateExerciseDialog(startName: String, onDismiss: () -> Unit, onCre
                     }
                 }
                 Gap(8)
-                Muted("Muscles and equipment can be added later in the exercise library.")
+                FinePrint("Muscles and equipment can be added later in the exercise library.")
             }
         },
         confirmButton = {
@@ -199,7 +199,7 @@ private fun CreateExerciseDialog(startName: String, onDismiss: () -> Unit, onCre
 @Composable
 private fun PickRow(e: Exercise, onPick: (Exercise) -> Unit) {
     Column(Modifier.fillMaxWidth().clickable { onPick(e) }.padding(vertical = 10.dp)) {
-        Text(e.name, style = MaterialTheme.typography.bodyLarge)
-        Muted(ExerciseType.label(e.type))
+        Text(e.name)
+        FinePrint(ExerciseType.label(e.type))
     }
 }

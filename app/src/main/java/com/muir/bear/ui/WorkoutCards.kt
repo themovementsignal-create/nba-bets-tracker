@@ -392,7 +392,7 @@ internal fun TrendCard(e: Entry, open: Boolean, onDismiss: () -> Unit, onHistory
         e.oneRm?.let { Fact("Est. 1RM", "${it.now ?: it.standing} kg") }
         Row {
             if (e.past.history.isNotEmpty()) CardLink("Full history ›") { onDismiss(); onHistory() }
-            onSetOptions?.let { CardLink("This set ›", it) }
+            onSetOptions?.let { CardLink("This set ›", onClick = it) }
         }
     }
 }

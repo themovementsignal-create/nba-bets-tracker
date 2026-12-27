@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
@@ -61,7 +60,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.muir.bear.Graph
@@ -151,15 +149,15 @@ fun SleepScreen(nav: Nav) {
             val rateId = justFinished
             val toRate = rateId?.let { id -> sleeps.firstOrNull { it.id == id && it.quality == null } }
             if (toRate != null) item {
-                SectionCard("Good morning — how did you sleep?") {
-                    SleepNights.asleepMin(toRate)?.let { BigNumber("${fmtHours(it)} asleep", MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary) }
-                    Muted("1 = terrible, 5 = great")
+                SectionCard("Good morning. How did you sleep?") {
+                    SleepNights.asleepMin(toRate)?.let { BigNumber("${fmtHours(it)} asleep", MaterialTheme.typography.displaySmall) }
+                    FinePrint("1 = terrible, 5 = great")
                     Gap(4)
                     RatingRow(null, { q ->
                         scope.launch { dao.updateSleep(toRate.copy(quality = q)) }
                         SleepTracker.justFinished.value = null
                     })
-                    TextButton(onClick = { nav.go(Screen.SleepNight(toRate.id)) }) { Text("See last night ›") }
+                    CardLink("See last night ›") { nav.go(Screen.SleepNight(toRate.id)) }
                 }
             }
             item {
@@ -172,7 +170,7 @@ fun SleepScreen(nav: Nav) {
                         Switch(checked = alarmOn, onCheckedChange = { setAlarm(on = it) }, modifier = Modifier.testTag("alarmSwitch"))
                     }
                     if (alarmOn) {
-                        TextButton(onClick = { pickTime = true }) { Text("Change time") }
+                        CardLink("Change time") { pickTime = true }
                         DayPicker(alarmDays) { setAlarm(days = it) }
                         Gap(8)
                         Text("Wake-up window (minutes)")
@@ -184,14 +182,14 @@ fun SleepScreen(nav: Nav) {
                                 else OutlinedButton(onClick = { put(Settings.ALARM_WINDOW, w.toString()) }, Modifier.weight(1f), contentPadding = pad) { Text(label, maxLines = 1) }
                             }
                         }
-                        if (window > 0) Muted("On nights you track, it can ring from ${runCatching { LocalTime.parse(alarmTime).minusMinutes(window.toLong()).toString() }.getOrDefault("")} if you're already stirring.")
+                        if (window > 0) FinePrint("On nights you track, it can ring from ${runCatching { LocalTime.parse(alarmTime).minusMinutes(window.toLong()).toString() }.getOrDefault("")} if you're already stirring.")
                         Gap(8)
                         AlarmSoundRow(alarmSound) { put(Settings.ALARM_SOUND, it) }
                         Gap(8)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Morning check-ins")
-                                Muted("When you turn the alarm off or stop tracking, open check-in, bodyweight, supplements and HRV on one screen.")
+                                FinePrint("When you turn the alarm off or stop tracking, open check-in, bodyweight, supplements and HRV on one screen.")
                             }
                             Switch(checked = morningOn, onCheckedChange = { put(Settings.MORNING_AFTER_ALARM, if (it) "1" else "0") })
                         }
@@ -200,7 +198,7 @@ fun SleepScreen(nav: Nav) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Snore detection")
-                            Muted("Listens with the microphone; sounds are classified on the phone and never recorded.")
+                            FinePrint("Listens with the microphone; sounds are classified on the phone and never recorded.")
                         }
                         Switch(checked = snoreOn, onCheckedChange = { put(Settings.SNORE_ON, if (it) "1" else "0") })
                     }
@@ -209,7 +207,7 @@ fun SleepScreen(nav: Nav) {
                         AlarmReliabilityCard()
                     }
                     Gap(12)
-                    BigButton("🌙 Start sleep tracking", onClick = {
+                    BigButton("Start sleep tracking", onClick = {
                         if (snoreOn && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                             micPermission.launch(Manifest.permission.RECORD_AUDIO)
                         } else {
@@ -217,11 +215,11 @@ fun SleepScreen(nav: Nav) {
                         }
                     })
                     Gap(4)
-                    Muted("Put the phone face down on the mattress near your pillow, ideally plugged in.")
+                    FinePrint("Put the phone face down on the mattress near your pillow, ideally plugged in.")
                 }
             }
             item {
-                TextButton(onClick = { showManual = !showManual }) { Text(if (showManual) "Hide manual log" else "Forgot to track? Log a night manually") }
+                CardLink(if (showManual) "Hide manual log" else "Forgot to track? Log a night manually") { showManual = !showManual }
                 if (showManual) ManualSleepCard()
             }
         }
@@ -237,13 +235,13 @@ private fun TrackingCard(l: SleepTracker.Live, nextAlarm: Long?, onChangeAlarm: 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     SectionCard {
-        Text("Tracking your sleep 🌙", style = MaterialTheme.typography.headlineSmall)
-        Muted("Since ${fmtTime(l.startedAt)} · ${fmtHours((now - l.startedAt) / 60_000)}")
-        if (l.resumed) Muted("Picked back up after your phone closed Bear for a while.")
+        Text("Tracking your sleep", style = MaterialTheme.typography.titleMedium)
+        FinePrint("Since ${fmtTime(l.startedAt)} · ${fmtHours((now - l.startedAt) / 60_000)}")
+        if (l.resumed) FinePrint("Picked back up after your phone closed Bear for a while.")
         Gap(8)
         StatLine("Alarm", l.alarmAt?.let { fmtTime(it) + if (l.windowMin > 0) " (window ${l.windowMin} min)" else "" } ?: "None tonight")
         if (nextAlarm != null && l.alarmAt != null && nextAlarm != l.alarmAt) StatLine("Snoozed until", fmtTime(nextAlarm))
-        TextButton(onClick = onChangeAlarm) { Text(if (l.alarmAt == null) "Set an alarm" else "Change alarm time") }
+        CardLink(if (l.alarmAt == null) "Set an alarm" else "Change alarm time", onClick = onChangeAlarm)
         StatLine("Snore detection", when {
             !l.listening -> "Off"
             l.modelReady -> "On · ${l.snoreSec / 60} min so far"
@@ -263,7 +261,7 @@ private fun TrackingCard(l: SleepTracker.Live, nextAlarm: Long?, onChangeAlarm: 
 private fun RingingCard() {
     val context = LocalContext.current
     SectionCard {
-        Text("Good morning ☀", style = MaterialTheme.typography.headlineSmall)
+        Text("Good morning", style = MaterialTheme.typography.titleMedium)
         Gap(12)
         BigButton("I'm up", onClick = {
             WakeAlarm.dismiss(context)
@@ -286,7 +284,7 @@ private fun InterruptedCard(open: Sleep) {
             "Bear stopped recording at ${fmtTime(last?.plus(60_000) ?: open.bedAt)}" +
                 (AlarmPlan.tonight(nextAlarm, System.currentTimeMillis())?.let { ". Your ${fmtTime(it)} alarm is still set with Android." } ?: "."),
         )
-        Muted("Usually the phone's battery saver closing apps overnight. The checks under Wake-up alarm help stop it happening again.")
+        FinePrint("Usually the phone's battery saver closing apps overnight. The checks under Wake-up alarm help stop it happening again.")
         Gap(8)
         BigButton("Resume tracking", onClick = { SleepTracker.resume(context) })
         Gap(8)
@@ -319,14 +317,14 @@ private fun AlarmStatus(on: Boolean, noDays: Boolean, next: Long?) {
         }
     }
     when {
-        next == null -> Muted(if (!on) "Off" else if (noDays) "No days picked, so it won't ring" else "Not set yet", Modifier.testTag("alarmStatus"))
-        next <= now -> Muted("Ringing", Modifier.testTag("alarmStatus"))
+        next == null -> FinePrint(if (!on) "Off" else if (noDays) "No days picked, so it won't ring" else "Not set yet", Modifier.testTag("alarmStatus"))
+        next <= now -> FinePrint("Ringing", Modifier.testTag("alarmStatus"))
         !held -> Text(
             "Android isn't holding this alarm. Check \u201cAlarms allowed\u201d below, then switch it off and on.",
             Modifier.testTag("alarmStatus"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
         )
-        WakeAlarm.isSnoozed(context) -> Muted("Snoozed until ${fmtTime(next)}", Modifier.testTag("alarmStatus"))
-        else -> Muted("Set: rings ${AlarmPlan.dayWord(next, now, ZoneId.systemDefault())} at ${fmtTime(next)}", Modifier.testTag("alarmStatus"))
+        WakeAlarm.isSnoozed(context) -> FinePrint("Snoozed until ${fmtTime(next)}", Modifier.testTag("alarmStatus"))
+        else -> FinePrint("Set: rings ${AlarmPlan.dayWord(next, now, ZoneId.systemDefault())} at ${fmtTime(next)}", Modifier.testTag("alarmStatus"))
     }
 }
 
@@ -397,7 +395,7 @@ private fun AlarmReliabilityCard() {
     }
     CheckRow(alarmVolume >= 30, if (alarmVolume >= 30) "Alarm volume $alarmVolume%" else "Alarm volume is low ($alarmVolume%): Bear raises it to 60% while ringing", null) {}
     Gap(4)
-    TextButton(onClick = { open(Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com"))) }) { Text("Phone-specific battery tips ›") }
+    CardLink("Phone-specific battery tips ›") { open(Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com"))) }
     OutlinedButton(onClick = { WakeAlarm.scheduleTest(context, System.currentTimeMillis() + 60_000L) }, Modifier.fillMaxWidth().testTag("testAlarm")) {
         Text(testAt?.let { "Test alarm set for ${fmtTime(it)}: lock your phone" } ?: "Test the alarm (rings in 1 minute)")
     }
@@ -406,9 +404,9 @@ private fun AlarmReliabilityCard() {
 @Composable
 private fun CheckRow(ok: Boolean, label: String, fixLabel: String?, onFix: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (ok) "✓" else "!", Modifier.width(22.dp), color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+        Text(if (ok) "✓" else "!", Modifier.width(22.dp), color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        if (!ok && fixLabel != null) TextButton(onClick = onFix) { Text(fixLabel) }
+        if (!ok && fixLabel != null) CardLink(fixLabel, end = true, onClick = onFix)
     }
 }
 
@@ -419,11 +417,11 @@ private fun NightRow(s: Sleep, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(
                     fmtHours(SleepNights.asleepMin(s) ?: 0) + (s.quality?.let { " · felt $it/5" } ?: ""),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                 )
-                Muted("${fmtDateTime(s.bedAt)} → ${fmtTime(s.wakeAt ?: s.bedAt)}" + (s.snoreMin?.takeIf { it > 0 }?.let { " · snoring $it min" } ?: ""))
+                FinePrint("${fmtDateTime(s.bedAt)} → ${fmtTime(s.wakeAt ?: s.bedAt)}" + (s.snoreMin?.takeIf { it > 0 }?.let { " · snoring $it min" } ?: ""))
             }
-            Text("›", style = MaterialTheme.typography.titleLarge)
+            Chevron()
         }
     }
 }
@@ -464,14 +462,10 @@ fun SleepNightScreen(id: Long, nav: Nav) {
         val asleep = SleepNights.asleepMin(s)
         item {
             SectionCard {
-                Text(fmtDate(s.bedAt), style = MaterialTheme.typography.titleMedium)
-                Muted("${fmtTime(s.bedAt)} → ${s.wakeAt?.let { fmtTime(it) } ?: "now"}" + if (s.tracked) " · ${fmtHours(inBed)} in bed" else "")
+                Text(fmtDate(s.bedAt), style = MaterialTheme.typography.titleSmall)
+                FinePrint("${fmtTime(s.bedAt)} → ${s.wakeAt?.let { fmtTime(it) } ?: "now"}" + if (s.tracked) " · ${fmtHours(inBed)} in bed" else "")
                 Gap(8)
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    asleep?.let { Big(fmtHours(it), "Asleep") }
-                    s.snoreMin?.let { Big("$it min", "Snoring") }
-                    s.quality?.let { Big("$it/5", "Felt") }
-                }
+                Figures(listOfNotNull(asleep?.let { Figure("Asleep", fmtHours(it)) }, s.snoreMin?.let { Figure("Snoring", "$it min") }, s.quality?.let { Figure("Felt", "$it of 5") }))
             }
         }
         if (samples.isNotEmpty()) {
@@ -486,7 +480,7 @@ fun SleepNightScreen(id: Long, nav: Nav) {
                     s.awakeMin?.let { StatLine("Awake in all", "about $it min") }
                     night?.let { StatLine("Moved while asleep", if (it.restless == 1) "once" else "${it.restless} times") }
                     HowItWorks {
-                        Muted("The phone feels the mattress move, so it can tell when you were settling, tossing or up (the lighter bands). It can't tell deep sleep from REM, so Bear no longer shows stages or a score. Lying awake without moving looks like sleep, so the hours can read a little high.")
+                        FinePrint("The phone feels the mattress move, so it can tell when you were settling, tossing or up (the lighter bands). It can't tell deep sleep from REM, so Bear no longer shows stages or a score. Lying awake without moving looks like sleep, so the hours can read a little high.")
                     }
                 }
             }
@@ -494,13 +488,13 @@ fun SleepNightScreen(id: Long, nav: Nav) {
                 SectionCard("Snoring & noise") {
                     SnoreBars(samples.map { it.snoreSec / step }, samples.map { it.noiseDb })
                     TimeAxis(samples.first().at, samples.last().at + step * 60_000L)
-                    Muted("Bars: seconds of snoring per minute · line: loudness")
+                    FinePrint("Bars: seconds of snoring per minute · line: loudness")
                 }
             }
         } else if (!s.tracked) {
-            item { Muted("Logged manually, so there's no overnight graph.") }
+            item { FinePrint("Logged manually, so there's no overnight graph.") }
         }
-        item { DangerTextButton("Delete this night") { confirm = true } }
+        item { CardLink("Delete this night", danger = true) { confirm = true } }
     }
     if (confirm) ConfirmDialog("Delete this night?", "Its graph is deleted too.", onConfirm = {
         scope.launch {
@@ -509,14 +503,6 @@ fun SleepNightScreen(id: Long, nav: Nav) {
             nav.back()
         }
     }, onDismiss = { confirm = false })
-}
-
-@Composable
-private fun Big(value: String, label: String) {
-    Column {
-        BigNumber(value, MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-        Muted(label)
-    }
 }
 
 /**
@@ -580,7 +566,7 @@ private fun AlarmTimeDialog(current: String, onDismiss: () -> Unit, onPick: (Str
     val state = rememberTimePickerState(initialHour = t.hour, initialMinute = t.minute, is24Hour = true)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Wake me at") },
+        title = { DialogTitle("Wake me at") },
         text = { TimePicker(state = state) },
         confirmButton = { TextButton(onClick = { onPick("%02d:%02d".format(state.hour, state.minute)) }) { Text("Set alarm") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
@@ -608,11 +594,11 @@ private fun AlarmSoundRow(picked: String?, onPicked: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Alarm sound")
-            Muted(soundTitle(context, picked) + " · plays at alarm volume, getting louder")
+            FinePrint(soundTitle(context, picked) + " · plays at alarm volume, getting louder")
         }
     }
     Row {
-        TextButton(onClick = {
+        CardLink("Change sound") {
             picker.launch(
                 Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                     .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
@@ -621,8 +607,8 @@ private fun AlarmSoundRow(picked: String?, onPicked: (String) -> Unit) {
                     .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
                     .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, SleepTracker.alarmSound(context, picked))
             )
-        }) { Text("Change sound") }
-        TextButton(onClick = {
+        }
+        CardLink("Test sound") {
             preview?.release()
             val uri = SleepTracker.alarmSound(context, picked)
             preview = uri?.let {
@@ -635,8 +621,8 @@ private fun AlarmSoundRow(picked: String?, onPicked: (String) -> Unit) {
                     }
                 }.getOrNull()
             }
-        }) { Text("Test sound") }
-        if (preview != null) TextButton(onClick = { preview?.release(); preview = null }) { Text("Stop") }
+        }
+        if (preview != null) CardLink("Stop") { preview?.release(); preview = null }
     }
     // Stop the preview by itself after 6 seconds.
     LaunchedEffect(preview) {

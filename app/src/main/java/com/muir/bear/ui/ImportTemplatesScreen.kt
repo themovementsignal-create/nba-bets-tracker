@@ -95,7 +95,7 @@ fun ImportTemplatesScreen(nav: Nav) {
     LogScaffold("Import templates", nav) {
         item {
             SectionCard("From a file") {
-                Muted("Add sessions from a CSV or JSON file. You'll see them before anything is saved.")
+                FinePrint("Add sessions from a CSV or JSON file. You'll see them before anything is saved.")
                 Gap(12)
                 BigButton("Choose file…", enabled = !busy, onClick = { pick.launch(arrayOf("text/*", "application/json", "application/*", "*/*")) })
                 Gap(8)
@@ -105,23 +105,23 @@ fun ImportTemplatesScreen(nav: Nav) {
         preview?.let { p ->
             if (p.templates.isEmpty()) item {
                 SectionCard("Nothing to import") {
-                    if (p.problems.isEmpty()) Muted("No templates found in that file.")
+                    if (p.problems.isEmpty()) FinePrint("No templates found in that file.")
                     p.problems.take(8).forEach { Text("· $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
             } else {
                 item {
                     SectionCard("Review before importing") {
-                        Muted("Check each session reads right. Untick any you don't want. Nothing is saved until you tap Import.")
+                        FinePrint("Check each session reads right. Untick any you don't want. Nothing is saved until you tap Import.")
                         if (p.newExercises.isNotEmpty()) {
                             Gap(8)
                             Text("New to your library: ${p.newExercises.joinToString()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
                         val main = p.templates.filterIndexed { ti, _ -> ti in keep }.flatMap { t -> t.items.filter { it.main }.map { it.matched ?: it.name } }.distinct()
-                        if (main.isNotEmpty()) { Gap(8); Muted("Your main lifts become: ${main.take(MainLifts.MOST).joinToString()}") }
-                        if (p.push.isNotEmpty()) { Gap(8); Muted("Muscles to push become: ${p.push.joinToString { Muscles.label(it) }}") }
+                        if (main.isNotEmpty()) { Gap(8); FinePrint("Your main lifts become: ${main.take(MainLifts.MOST).joinToString()}") }
+                        if (p.push.isNotEmpty()) { Gap(8); FinePrint("Muscles to push become: ${p.push.joinToString { Muscles.label(it) }}") }
                         if (p.problems.isNotEmpty()) {
                             Gap(8)
-                            Muted("Skipped:")
+                            FinePrint("Skipped:")
                             p.problems.take(8).forEach { Text("· $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                         }
                     }
@@ -157,9 +157,9 @@ fun ImportTemplatesScreen(nav: Nav) {
         }
         item {
             HowItWorks("File format") {
-                Muted("Exercises are matched to your library by name; new ones are added for you.")
+                FinePrint("Exercises are matched to your library by name; new ones are added for you.")
                 Gap(6)
-                Muted("CSV: one row per exercise. Only template and exercise are needed; leave template blank to carry on the one above. Sets can be \"4\" or \"3x8-10\"; rest \"90\", \"90s\" or \"2:00\"; type weight, bodyweight, timed or distance; superset a letter (exercises sharing one are done back to back); warmup yes for prep work.")
+                FinePrint("CSV: one row per exercise. Only template and exercise are needed; leave template blank to carry on the one above. Sets can be \"4\" or \"3x8-10\"; rest \"90\", \"90s\" or \"2:00\"; type weight, bodyweight, timed or distance; superset a letter (exercises sharing one are done back to back); warmup yes for prep work.")
                 Gap(6)
                 SelectionContainer {
                     Text(
@@ -169,7 +169,7 @@ fun ImportTemplatesScreen(nav: Nav) {
                     )
                 }
                 Gap(6)
-                Muted("JSON: {\"templates\": [{\"name\": \"Session 3\", \"exercises\": [{\"name\": \"Back Squat\", \"sets\": 4, \"reps\": \"5\", \"rest\": \"3:00\"}]}]}")
+                FinePrint("JSON: {\"templates\": [{\"name\": \"Session 3\", \"exercises\": [{\"name\": \"Back Squat\", \"sets\": 4, \"reps\": \"5\", \"rest\": \"3:00\"}]}]}")
             }
         }
         if (busy) item { Row { CircularProgressIndicator() } }
@@ -186,11 +186,11 @@ private fun ReviewTemplate(t: DataIO.PreviewTemplate, included: Boolean, onToggl
             Checkbox(checked = included, onCheckedChange = onToggle)
             HGap(4)
             Column(Modifier.weight(1f)) {
-                Text(t.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim))
-                Muted("${t.items.size} exercises" + if (t.name != t.fileName.trim()) " · renamed: \"${t.fileName.trim()}\" already exists" else "")
+                Text(t.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim))
+                FinePrint("${t.items.size} exercises" + if (t.name != t.fileName.trim()) " · renamed: \"${t.fileName.trim()}\" already exists" else "")
             }
         }
-        if (t.notes.isNotBlank()) { Gap(4); Muted(t.notes) }
+        if (t.notes.isNotBlank()) { Gap(4); FinePrint(t.notes) }
         Gap(8)
         t.items.forEachIndexed { i, it ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {

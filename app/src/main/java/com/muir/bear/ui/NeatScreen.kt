@@ -6,12 +6,10 @@ import com.muir.bear.data.Prefs
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -69,11 +67,11 @@ fun NeatScreen(nav: Nav) {
         item {
             SectionCard("This week") {
                 Text("${week.size} of $sessionsTarget–${sessionsTarget + 1} sessions · ${week.sumOf { it.durationMin }} min",
-                    style = MaterialTheme.typography.titleLarge)
+                    style = MaterialTheme.typography.titleSmall)
                 Gap(6)
-                LinearProgressIndicator(progress = { (week.size.toFloat() / sessionsTarget).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                GoalBar((week.size.toFloat() / sessionsTarget).coerceIn(0f, 1f))
                 Gap(4)
-                Muted("Target: $sessionsTarget–${sessionsTarget + 1} sessions × $minTarget min")
+                FinePrint("Target: $sessionsTarget–${sessionsTarget + 1} sessions × $minTarget min")
             }
         }
         item {
@@ -81,7 +79,7 @@ fun NeatScreen(nav: Nav) {
                 if (start != null) {
                     BigNumber(fmtClock((now - start) / 1000), MaterialTheme.typography.displayMedium)
                     Gap(8)
-                    Muted("About %,d steps so far at your pace".format(NeatSteps.estimate(((now - start) / 60_000).toInt(), perMin)))
+                    FinePrint("About %,d steps so far at your pace".format(NeatSteps.estimate(((now - start) / 60_000).toInt(), perMin)))
                     Gap(8)
                     BigButton("Stop & save", enabled = !saving, onClick = {
                         saving = true
@@ -100,7 +98,7 @@ fun NeatScreen(nav: Nav) {
                             saving = false
                         }
                     })
-                    DangerTextButton("Cancel timer") { scope.launch { dao.deleteSetting(Settings.NEAT_TIMER_START); dao.deleteSetting(Settings.NEAT_TIMER_STEPS0) } }
+                    CardLink("Cancel timer", danger = true) { scope.launch { dao.deleteSetting(Settings.NEAT_TIMER_START); dao.deleteSetting(Settings.NEAT_TIMER_STEPS0) } }
                 } else {
                     BigButton("Start timer", onClick = {
                         scope.launch {
@@ -109,8 +107,8 @@ fun NeatScreen(nav: Nav) {
                             dao.putSetting(Setting(Settings.NEAT_TIMER_STEPS0, (dao.stepsOn(today())?.steps ?: 0).toString()))
                         }
                     })
-                    Muted("Keeps running if you close the app.")
-                    HowItWorks { Muted("When you stop, the steps your phone didn't count (on the treadmill console, for example) are estimated from your pace and added to today.") }
+                    FinePrint("Keeps running if you close the app.")
+                    HowItWorks { FinePrint("When you stop, the steps your phone didn't count (on the treadmill console, for example) are estimated from your pace and added to today.") }
                 }
             }
         }
@@ -134,7 +132,7 @@ fun NeatScreen(nav: Nav) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Add estimated steps")
-                        Muted("On if your phone wasn't on you, so it didn't count them.")
+                        FinePrint("On if your phone wasn't on you, so it didn't count them.")
                     }
                     Switch(checked = addSteps, onCheckedChange = { addSteps = it })
                 }
@@ -143,7 +141,7 @@ fun NeatScreen(nav: Nav) {
         item {
             SectionCard("Your walking pace") {
                 Stepper("Steps a minute", perMin, { v -> scope.launch { dao.putSetting(Setting(Settings.NEAT_STEPS_PER_MIN, v.toString())) } }, step = 5, range = 60..160)
-                Muted("About ${NeatSteps.kmh(perMin)} km/h. Used to estimate steps for treadmill walks. To check yours, count steps for 30 seconds and double it.")
+                FinePrint("About ${NeatSteps.kmh(perMin)} km/h. Used to estimate steps for treadmill walks. To check yours, count steps for 30 seconds and double it.")
             }
         }
         items(neat, key = { it.id }) { a ->
@@ -161,16 +159,16 @@ fun StepsCard(steps: List<DailySteps>, sensor: Boolean, neatToday: Int = 0) {
     SectionCard("Steps") {
         val today = steps.firstOrNull { it.day == today() }?.steps ?: 0
         BigNumber("%,d today".format(today), MaterialTheme.typography.displaySmall)
-        if (neatToday > 0) Muted("Includes %,d estimated from treadmill walks".format(neatToday))
+        if (neatToday > 0) FinePrint("Includes %,d estimated from treadmill walks".format(neatToday))
         val days = (6 downTo 0).map { today() - it }
         val values = days.map { d -> (steps.firstOrNull { it.day == d }?.steps ?: 0).toFloat() }
-        Muted("7-day average: %,d".format(values.average().toInt()))
+        FinePrint("7-day average: %,d".format(values.average().toInt()))
         Gap(6)
         BarChart(
             values, days.map { LocalDate.ofEpochDay(it).dayOfWeek.name.take(1) }, value = { "%,d steps".format(it.toInt()) }, name = { fmtDay(days[it]) },
             line = values.average().toFloat() to "avg", soFar = true,
         )
-        if (!sensor) Muted("This phone has no step counter.")
-        else Muted("Counted by your phone while you carry it (needs the Physical activity permission).")
+        if (!sensor) FinePrint("This phone has no step counter.")
+        else FinePrint("Counted by your phone while you carry it (needs the Physical activity permission).")
     }
 }

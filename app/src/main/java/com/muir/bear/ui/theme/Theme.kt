@@ -118,7 +118,8 @@ private val BearTypography = Typography(
     titleLarge = base.titleLarge.archivo(FontWeight.Medium),
     titleMedium = base.titleMedium.archivo(FontWeight.Medium),
     titleSmall = base.titleSmall.archivo(FontWeight.Medium),
-    bodyLarge = base.bodyLarge.archivo(),
+    // Plain text, fields and their labels: 14, like the rest of the page.
+    bodyLarge = base.bodyMedium.archivo(),
     bodyMedium = base.bodyMedium.archivo(),
     bodySmall = base.bodySmall.archivo(),
     labelLarge = base.labelLarge.archivo(FontWeight.Medium),

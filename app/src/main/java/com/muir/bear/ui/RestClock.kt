@@ -2,35 +2,26 @@
 
 package com.muir.bear.ui
 
-import androidx.compose.foundation.layout.Spacer
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,18 +45,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.muir.bear.Graph
 import com.muir.bear.data.Exercise
-import com.muir.bear.data.WorkoutSet
 import com.muir.bear.timer.RestTimer
 import com.muir.bear.ui.theme.numerals
 import kotlinx.coroutines.delay
@@ -112,9 +99,9 @@ internal fun RestTimerDialog(next: NextUp? = null, onDismiss: () -> Unit) {
         val context = LocalContext.current
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Rest timer", style = MaterialTheme.typography.titleLarge)
+                DialogTitle("Rest timer")
                 Gap(16)
-                Muted("Start one:")
+                FinePrint("Start one:")
                 Gap(12)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     restPresets.forEach { s ->
@@ -124,7 +111,7 @@ internal fun RestTimerDialog(next: NextUp? = null, onDismiss: () -> Unit) {
                 Gap(16)
                 // The buzzer: arena horn (default), a beep, or just the buzz.
                 var sound by remember { mutableStateOf(RestTimer.sound) }
-                Muted("When rest ends")
+                FinePrint("When rest ends")
                 Gap(6)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RestTimer.Sound.entries.forEach { snd ->
@@ -171,13 +158,13 @@ private fun BigClock(r: RestTimer.State, next: NextUp?, onDismiss: () -> Unit) {
                         fmtClock((left + 999) / 1000), style = MaterialTheme.typography.displayLarge.numerals().copy(fontSize = 96.sp, lineHeight = 104.sp),
                         color = if (r.midSet) primary else MaterialTheme.colorScheme.onSurface,
                     )
-                    Muted("of ${fmtClock(r.totalSeconds.toLong())}")
+                    FinePrint("of ${fmtClock(r.totalSeconds.toLong())}")
                 }
             }
             Gap(28)
             next?.let {
                 Text(it.name, style = MaterialTheme.typography.titleLarge)
-                Muted(it.detail)
+                FinePrint(it.detail)
             }
             Gap(28)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -201,10 +188,10 @@ private fun BigClock(r: RestTimer.State, next: NextUp?, onDismiss: () -> Unit) {
 internal fun RestPickerDialog(exercise: Exercise, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rest after each set") },
+        title = { DialogTitle("Rest after each set") },
         text = {
             Column {
-                Muted(exercise.name)
+                FinePrint(exercise.name)
                 FinePrint("90 s or more suits most lifts, 2 to 3 min your heaviest.")
                 Gap(12)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
