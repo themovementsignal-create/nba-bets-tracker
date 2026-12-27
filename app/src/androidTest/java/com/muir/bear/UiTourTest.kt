@@ -418,7 +418,7 @@ class UiTourTest {
             compose.waitForIdle()
             shot("supplement-reminder-time")
             tapInDialog("Every day")
-            waitFor("⏰ 08:00")
+            waitFor("08:00")
             scrollTo("15 min")
             tap("15 min")
             compose.waitUntil(15_000) { compose.onAllNodesWithText("Reminder at", substring = true).fetchSemanticsNodes().isNotEmpty() }
