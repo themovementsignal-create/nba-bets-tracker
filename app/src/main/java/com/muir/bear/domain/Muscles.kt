@@ -19,6 +19,9 @@ object Muscles {
         else -> m.replaceFirstChar { it.uppercase() }
     }
 
+    /** "Quads", "upper back", "lats" as [all] spells it; null when it's none of them. */
+    fun named(text: String): String? = text.trim().lowercase().let { t -> all.firstOrNull { it == t || label(it).lowercase() == t } }
+
     data class Worked(val primary: List<String>, val secondary: List<String> = emptyList())
 
     // Declared before [seeded], which uses normalize() while initialising.

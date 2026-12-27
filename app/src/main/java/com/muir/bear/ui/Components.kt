@@ -6,6 +6,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -293,119 +302,102 @@ fun StatLine(label: String, value: String, valueColor: Color = Color.Unspecified
 /** Your bodyweight for scoring loaded and assisted bodyweight sets (domain/SetMath `bodyKg`), kept up to date by AppRoot. */
 val LocalBodyKg = androidx.compose.runtime.compositionLocalOf { com.muir.bear.domain.DEFAULT_BODY_KG }
 
-// ---------- Charts (drawn by hand to avoid a chart dependency) ----------
+/** A small card that opens next to what was tapped, and closes on a tap anywhere else. */
+@Composable
+internal fun InfoCard(open: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    DropdownMenu(
+        expanded = open, onDismissRequest = onDismiss, shape = RoundedCornerShape(18.dp),
+        containerColor = Color(0xFF1F1E1C), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+    ) {
+        Column(Modifier.width(264.dp).padding(horizontal = 16.dp, vertical = 8.dp)) { content() }
+    }
+}
+
+/** The small, quiet text under and beside things. */
+@Composable
+internal fun FinePrint(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, align: TextAlign? = null) =
+    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = color, textAlign = align)
+
+data class Figure(val label: String, val value: String)
+
+/** Two or three numbers side by side, with a hairline between them. */
+@Composable
+fun Figures(items: List<Figure>, modifier: Modifier = Modifier) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Row(modifier.fillMaxWidth()) {
+        items.forEachIndexed { i, f ->
+            Column(
+                Modifier.weight(1f)
+                    .drawBehind { if (i > 0) drawLine(line, Offset(0f, 0f), Offset(0f, size.height), 1f) }
+                    .padding(start = if (i > 0) 14.dp else 0.dp),
+            ) {
+                FinePrint(f.label)
+                BigNumber(f.value, MaterialTheme.typography.headlineSmall, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** One of a few choices, in a row: "4 wk · 12 wk · 1 yr · All". */
+@Composable
+fun Segments(options: List<String>, selected: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEachIndexed { i, o ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { onPick(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    o,
+                    Modifier.fillMaxWidth().background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent, RoundedCornerShape(10.dp)).padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 1,
+                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
 
 /**
- * Simple line chart. [series] are lists of (x, y); all share the same scale.
- * [targetY] draws a dashed horizontal line.
+ * A lift on one line: how it's going in words, its line over [from]..[to] (days), and its number.
+ * [stands]: the words matter, so they aren't greyed. [onAdd]: a pill in place of the line.
  */
 @Composable
-fun LineChart(
-    series: List<List<Pair<Float, Float>>>,
-    colors: List<Color>,
-    modifier: Modifier = Modifier,
-    targetY: Float? = null,
-    showPoints: Boolean = true,
+fun LiftRow(
+    name: String, note: String?, value: String, points: List<Pair<Long, Double>>, from: Long, to: Long, up: Boolean = false,
+    stands: Boolean = false, onAdd: (() -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
-    val all = series.flatten()
-    if (all.isEmpty()) {
-        Muted("No data yet", modifier.padding(vertical = 16.dp))
-        return
-    }
-    if (all.map { it.first }.distinct().size < 2) {
-        Muted("One entry so far. The trend line appears after the next one.", modifier.padding(vertical = 16.dp))
-        return
-    }
-    val xs = all.map { it.first }
-    val ys = all.map { it.second } + listOfNotNull(targetY)
-    val minX = xs.min()
-    val maxX = xs.max()
-    var minY = ys.min()
-    var maxY = ys.max()
-    if (maxY - minY < 1e-3f) { minY -= 1f; maxY += 1f }
-    val pad = (maxY - minY) * 0.1f
-    minY -= pad; maxY += pad
-    val grid = MaterialTheme.colorScheme.outlineVariant
-    val targetColor = MaterialTheme.colorScheme.tertiary
-    Column(modifier) {
-        Row {
-            Muted(fmtAxis(maxY), Modifier.weight(1f))
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 48.dp).padding(vertical = if (onAdd == null) 6.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (note != null) FinePrint(note, color = if (stands) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Canvas(Modifier.fillMaxWidth().height(160.dp)) {
-            fun px(x: Float) = if (maxX - minX < 1e-6f) size.width / 2 else (x - minX) / (maxX - minX) * size.width
-            fun py(y: Float) = size.height - (y - minY) / (maxY - minY) * size.height
-            drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), 2f)
-            if (targetY != null) {
-                drawLine(
-                    targetColor, Offset(0f, py(targetY)), Offset(size.width, py(targetY)), 3f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f)),
-                )
-            }
-            series.forEachIndexed { si, pts ->
-                val c = colors.getOrElse(si) { Color.Gray }
-                val sorted = pts.sortedBy { it.first }
-                if (sorted.size > 1) {
-                    val path = Path()
-                    sorted.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(px(x), py(y)) else path.lineTo(px(x), py(y)) }
-                    drawPath(path, c, style = Stroke(width = 5f))
-                }
-                if (showPoints || sorted.size == 1) sorted.forEach { (x, y) -> drawCircle(c, 7f, Offset(px(x), py(y))) }
-            }
-        }
-        Muted(fmtAxis(minY))
-    }
-}
-
-private fun fmtAxis(v: Float): String = if (kotlin.math.abs(v) >= 100) "%.0f".format(v) else "%.1f".format(v)
-
-/** Vertical bar chart with optional highlighted bars and labels underneath. */
-@Composable
-fun BarChart(values: List<Float>, labels: List<String>, highlight: List<Boolean>, modifier: Modifier = Modifier) {
-    if (values.isEmpty() || values.all { it <= 0f }) {
-        Muted("No data yet", modifier.padding(vertical = 16.dp))
-        return
-    }
-    val maxV = values.max().coerceAtLeast(1f)
-    val normal = MaterialTheme.colorScheme.primary
-    val warn = MaterialTheme.colorScheme.error
-    Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
-            val slot = size.width / values.size
-            val barW = slot * 0.6f
-            values.forEachIndexed { i, v ->
-                val h = v / maxV * size.height
-                drawRect(
-                    color = if (highlight.getOrElse(i) { false }) warn else normal,
-                    topLeft = Offset(i * slot + (slot - barW) / 2, size.height - h),
-                    size = androidx.compose.ui.geometry.Size(barW, h),
-                )
-            }
-        }
-        Row(Modifier.fillMaxWidth()) {
-            labels.forEach { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+        if (onAdd != null) AddPill("Add", onClick = onAdd) else Spark(points, from, to, Modifier.size(width = 84.dp, height = 28.dp))
+        Row(Modifier.width(72.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (up) { SmallArrow(label = "Up"); HGap(5) }
+            BigNumber(value, MaterialTheme.typography.titleLarge, maxLines = 1)
         }
     }
 }
 
-/** Scatter plot of (x, y) points. */
+/** A way onwards at the foot of a card, in line with its text. */
 @Composable
-fun ScatterChart(points: List<Pair<Float, Float>>, modifier: Modifier = Modifier) {
-    if (points.size < 2) {
-        Muted("Need a few more nights of sleep + sessions to plot this.", modifier.padding(vertical = 8.dp))
-        return
-    }
-    val c = MaterialTheme.colorScheme.primary
-    val grid = MaterialTheme.colorScheme.outlineVariant
-    val minX = points.minOf { it.first }; val maxX = points.maxOf { it.first }
-    val minY = points.minOf { it.second }; val maxY = points.maxOf { it.second }
-    Box(modifier) {
-        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            fun px(x: Float) = if (maxX - minX < 1e-6f) size.width / 2 else (x - minX) / (maxX - minX) * (size.width - 20) + 10
-            fun py(y: Float) = if (maxY - minY < 1e-6f) size.height / 2 else size.height - 10 - (y - minY) / (maxY - minY) * (size.height - 20)
-            drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), 2f)
-            drawLine(grid, Offset(0f, 0f), Offset(0f, size.height), 2f)
-            points.forEach { (x, y) -> drawCircle(c, 9f, Offset(px(x), py(y))) }
-        }
+fun CardLink(text: String, onClick: () -> Unit) =
+    TextButton(onClick = onClick, contentPadding = PaddingValues(end = 18.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text(text, style = MaterialTheme.typography.bodySmall) }
+
+/** A small outlined pill with room to tap around it. */
+@Composable
+fun AddPill(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(modifier.heightIn(min = 48.dp).clip(shape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(
+            text, Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), shape).padding(horizontal = 14.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+        )
     }
 }
 

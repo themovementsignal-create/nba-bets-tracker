@@ -37,6 +37,20 @@ import com.muir.bear.domain.Muscles
 import com.muir.bear.domain.Strength
 import com.muir.bear.domain.TrainingLoad
 import com.muir.bear.domain.asLift
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import com.muir.bear.domain.LiftTrend
+import com.muir.bear.domain.Readiness
+import com.muir.bear.ui.theme.BearColors
+import com.muir.bear.ui.theme.numerals
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -80,35 +94,110 @@ fun InsightsScreen(nav: Nav) {
     }
     val today = today()
 
-    LogScaffold("Insights", nav) {
-        item { Muted("Built from what you log. Estimates for spotting trends, not lab measurements.") }
+    val zone = ZoneId.systemDefault()
+    val nights = remember(sleeps) { SleepNights.of(sleeps, zone) }
+    val readings = remember(hrv) { hrv.map { it.forTrend() } }
+    val loads = remember(summaries, activities) { trainingLoads(summaries, activities) }
+    val loadDays = remember(loads, today) { Insights.fitnessFatigue(loads, today) }
 
-        // ---------- Fitness and fatigue ----------
+    LogScaffold("Insights", nav) {
+        item { WeekDials(Insights.sleepStats(nights, sleepNeed, today), sleepNeed, HrvTrend.status(readings, today), Insights.carriedInto(loadDays, today)) }
+
+        // ---------- HRV ----------
         item {
-            val days = Insights.fitnessFatigue(trainingLoads(summaries, activities), today)
-            SectionCard("Fitness and fatigue") {
-                val into = Insights.carriedInto(days, today)
-                val last = days.lastOrNull()
-                if (last == null) {
-                    Muted("Finish a workout with a session RPE to start this.")
-                } else {
-                    Text(Insights.formLabel(into), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    Gap(4)
-                    val shown = days.filter { it.day > today - 56 }
-                    LineChart(
-                        listOf(
-                            shown.map { it.day.toFloat() to it.fitness.toFloat() },
-                            shown.map { it.day.toFloat() to it.fatigue.toFloat() },
-                        ),
-                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurfaceVariant),
-                        showPoints = false,
+            SectionCard("HRV", onClick = { nav.go(Screen.Hrv) }) {
+                val status = HrvTrend.status(readings, today)
+                HrvChart(readings, status, today, tap = false)
+                if (readings.size >= 2) {
+                    Gap(6)
+                    FinePrint(
+                        if (status != null) "This week averages ${status.week.roundToInt()} ms. Single mornings jump about, so go by the line."
+                        else HrvTrend.morningsNeeded(readings, today).let { "$it more ${if (it == 1) "morning" else "mornings"} and Bear can show your normal range." },
                     )
-                    Gap(4)
-                    StatLine("Fitness (6-week trend)", last.fitness.roundToInt().toString(), MaterialTheme.colorScheme.primary)
-                    StatLine("Fatigue (last week or so)", last.fatigue.roundToInt().toString())
-                    into.lastOrNull()?.let { StatLine("Form going into today", "%+d".format(it.form.roundToInt())) }
+                }
+            }
+        }
+
+        // ---------- Sleep ----------
+        item {
+            SectionCard("Sleep", onClick = { nav.go(Screen.Sleep) }) {
+                val days = (13 downTo 0).map { today - it }
+                val byDay = nights.associateBy { it.day }
+                val shown = days.map { byDay[it] }
+                if (shown.all { it == null }) Muted("Track or log a few nights to see this.") else {
+                    val initial = days.map { LocalDate.ofEpochDay(it).dayOfWeek.name.take(1) }
+                    BarChart(
+                        shown.map { it?.hours?.toFloat() ?: 0f }, initial, value = { "%.1f h".format(it) }, name = { fmtDay(days[it]) },
+                        line = sleepNeed.toFloat() to "need ${Calc.fmt(sleepNeed)}", tap = false,
+                    )
+                    Insights.sleepStats(nights, sleepNeed, today)?.let { w ->
+                        Gap(10)
+                        Figures(listOf(Figure("Average, 7 days", "%.1f h".format(w.avgHours)), Figure("Sleep debt", "%.1f h".format(w.debtHours))))
+                    }
+                    if (shown.count { it != null } >= 3) {
+                        Gap(16)
+                        Text("Bed and wake times", style = MaterialTheme.typography.titleSmall)
+                        Gap(6)
+                        // Hours after noon, so an evening and the morning after it run down the page in order.
+                        SpanChart(
+                            shown.map { n ->
+                                n?.let {
+                                    val t = java.time.Instant.ofEpochMilli(it.bedAt).atZone(zone).toLocalTime()
+                                    val bed = ((t.hour * 60 + t.minute - 12 * 60 + 1440) % 1440) / 60f
+                                    bed..(bed + (it.wakeAt - it.bedAt) / 3_600_000f)
+                                }
+                            },
+                            initial, value = { "${clock(it.start.toDouble())} to ${clock(it.endInclusive.toDouble())}" }, name = { fmtDay(days[it]) },
+                            height = 132.dp, flip = true, axis = ::clock, tap = false,
+                        )
+                        val spread = Insights.sleepStats(nights, sleepNeed, today, 14)
+                        if (spread?.bedSpreadMin != null && spread.wakeSpreadMin != null) {
+                            Gap(6)
+                            FinePrint("Bedtime varies by about ${spread.bedSpreadMin.roundToInt()} min, wake time by ${spread.wakeSpreadMin.roundToInt()}. Under 30 helps recovery.")
+                        }
+                    }
+                    HowItWorks { Muted("Sleep debt is how far the week's total falls short of the ${Calc.fmt(sleepNeed)} h you need; a long night pays back a short one. Set your need in Targets & settings.") }
+                }
+            }
+        }
+
+        // ---------- Training load ----------
+        item {
+            SectionCard("Fitness and fatigue") {
+                val last = loadDays.lastOrNull()
+                if (last == null) Muted("Finish a workout with a session RPE to start this.") else {
+                    val into = Insights.carriedInto(loadDays, today)
+                    val now = into.lastOrNull() ?: last
+                    Text(Insights.formLabel(into), style = MaterialTheme.typography.titleMedium)
+                    Gap(8)
+                    val shown = Insights.settled(loadDays).filter { it.day > today - 84 }
+                    TrendChart(
+                        listOf(
+                            ChartLine(shown.map { it.day.toFloat() to it.fitness.toFloat() }, BearColors.Data, "Fitness, 6 weeks"),
+                            ChartLine(shown.map { it.day.toFloat() to it.fatigue.toFloat() }, MaterialTheme.colorScheme.onSurface, "Fatigue, last week or so", LineLook.THIN),
+                        ),
+                        value = { "%.0f".format(it) }, height = 168.dp, empty = "The lines start once Bear has four weeks of training to go by.",
+                    )
+                    Gap(12)
+                    Figures(listOf(
+                        Figure("Fitness", now.fitness.roundToInt().toString()), Figure("Fatigue", now.fatigue.roundToInt().toString()),
+                        Figure("Form", "%+d".format(now.fitness.roundToInt() - now.fatigue.roundToInt())),
+                    ))
+                    Gap(6)
+                    FinePrint("As you started today.")
                     HowItWorks { Muted("Load = session RPE × minutes. Fitness is your average over about six weeks, fatigue over about one; form is the gap between them at the start of the day. Banister's model, as used by TrainingPeaks. It only sees load, so trust how you feel over it. A session you didn't rate gets your usual rating.") }
                 }
+            }
+        }
+        item {
+            SectionCard("Load by week") {
+                val weeks = Calc.weekly(loads, LocalDate.now(), weeks = 12)
+                val monday = Calc.mondayOf(LocalDate.now()).toEpochDay()
+                BarChart(
+                    weeks.map { it.value.toFloat() }, weeks.map { "${it.start.dayOfMonth}/${it.start.monthValue}" },
+                    value = { "%,d".format(it.roundToInt()) }, name = { "Week of ${fmtDay(weeks[it].start.toEpochDay())}" },
+                    line = Insights.usualWeek(loads, monday)?.let { it.toFloat() to "usual" }, soFar = true, height = 128.dp, empty = "Finish a workout with a session RPE to start this.",
+                )
             }
         }
 
@@ -116,134 +205,25 @@ fun InsightsScreen(nav: Nav) {
         item {
             SectionCard("Hard sets per muscle") {
                 val d = data
-                if (d == null) {
-                    Muted("Loading…")
-                } else {
-                    val volumeSets = volumeSets(d.sets, d.exercises, d.workouts)
-                    val weekStart = Calc.mondayOf(java.time.LocalDate.now()).toEpochDay()
+                if (d == null) Muted("Loading…") else {
+                    val volumeSets = remember(d) { volumeSets(d.sets, d.exercises, d.workouts) }
+                    val weekStart = Calc.mondayOf(LocalDate.now()).toEpochDay()
                     val thisWeek = Insights.setsPerMuscle(volumeSets, weekStart, today)
                     val fourWeeks = Insights.setsPerMuscle(volumeSets, weekStart - 28, weekStart - 1).mapValues { it.value / 4 }
                     val muscles = Muscles.all.filter { (thisWeek[it] ?: 0.0) > 0 || (fourWeeks[it] ?: 0.0) > 0 }
-                    if (muscles.isEmpty()) {
-                        Muted("Log some workouts to see this.")
-                    } else {
-                        Row(Modifier.fillMaxWidth()) {
-                            Text("", Modifier.width(96.dp))
-                            Text("This week", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("4-wk avg", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        muscles.forEach { m ->
-                            val now = thisWeek[m] ?: 0.0
-                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(Muscles.label(m), Modifier.width(96.dp), style = MaterialTheme.typography.bodyMedium)
-                                LinearProgressIndicator(
-                                    progress = { (now / 20.0).toFloat().coerceIn(0f, 1f) },
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                )
-                                Text(Calc.fmt(Calc.round2(now)), Modifier.width(32.dp), style = MaterialTheme.typography.bodyMedium)
-                                Text(Calc.fmt(Math.round((fourWeeks[m] ?: 0.0) * 10) / 10.0), Modifier.width(36.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Gap(4)
-                        Muted("About 10–20 hard sets a week per muscle builds it; fewer maintains.")
+                    if (muscles.isEmpty()) Muted("Log some workouts to see this.") else {
+                        muscles.forEach { m -> MuscleRow(Muscles.label(m), thisWeek[m] ?: 0.0, fourWeeks[m] ?: 0.0) }
+                        Gap(6)
+                        FinePrint("Bar: this week. Tick: your average over the 4 weeks before. Shaded: 10 to 20 sets, a good aim. Fewer still builds muscle, more slowly.")
                         // Lifts Bear can't place, so nothing goes missing without saying so.
                         val untagged = d.sets.filter { it.completed && (d.workouts[it.workoutId]?.startedAt ?: 0) > System.currentTimeMillis() - 28 * 86_400_000L }
                             .mapNotNull { d.exercises[it.exerciseId] }.distinct().filter { it.muscles.isBlank() && !Muscles.isNotStrength(it.name) }
                         if (untagged.isNotEmpty()) {
-                            Muted("Not counted, as Bear doesn't know what they work: ${untagged.joinToString(", ") { it.name }}. Edit the exercise to add its muscles.")
+                            Gap(6)
+                            FinePrint("Not counted, as Bear doesn't know what they work: ${untagged.joinToString(", ") { it.name }}. Edit the exercise to add its muscles.")
                         }
-                        HowItWorks { Muted("Hard sets are working sets at RPE 7+ (or not rated). Main muscle counts 1, a muscle that also works counts ½. The bar is full at 20.") }
+                        HowItWorks { Muted("Hard sets are working sets at RPE 7+ (or not rated). Main muscle counts 1, a muscle that also works counts ½.") }
                     }
-                }
-            }
-        }
-
-        // ---------- Sleep ----------
-        item {
-            SectionCard("Sleep") {
-                val nights = SleepNights.of(sleeps, ZoneId.systemDefault())
-                val s7 = Insights.sleepStats(nights, sleepNeed, today)
-                val s14 = Insights.sleepStats(nights, sleepNeed, today, 14)
-                if (s7 == null) {
-                    Muted("Track or log a few nights to see this.")
-                } else {
-                    StatLine("Average, last 7 days" + if (s7.nights < 7) " (${s7.nights} logged)" else "", "%.1f h".format(s7.avgHours))
-                    StatLine("Sleep debt (need ${Calc.fmt(sleepNeed)} h)", "%.1f h".format(s7.debtHours),
-                        if (s7.debtHours >= 5) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified)
-                    s14?.bedSpreadMin?.let { StatLine("Bedtime varies by", "± ${it.roundToInt()} min") }
-                    s14?.wakeSpreadMin?.let { StatLine("Wake time varies by", "± ${it.roundToInt()} min") }
-                    Gap(4)
-                    HowItWorks { Muted("Debt is how far the week's total falls short of your need; a long night pays back a short one. Regular bed and wake times (within about ±30 min) help recovery as much as total hours. Set your need in Targets & settings.") }
-                }
-            }
-        }
-
-        // ---------- Last 14 nights ----------
-        item {
-            SectionCard("Last 14 nights") {
-                val zone = ZoneId.systemDefault()
-                val days = (13 downTo 0).map { today - it }
-                val nights = SleepNights.of(sleeps, zone).associateBy { it.day }
-                val byDay = days.map { nights[it] }
-                if (byDay.all { it == null }) {
-                    Muted("Track or log a few nights to see this.")
-                } else {
-                    // Hours slept against your need (the dashed line).
-                    LineChart(
-                        listOf(days.indices.mapNotNull { i -> byDay[i]?.let { s -> i.toFloat() to s.hours.toFloat() } }),
-                        listOf(MaterialTheme.colorScheme.primary),
-                        targetY = sleepNeed.toFloat(),
-                    )
-                    Muted("Hours asleep each night; the line is your ${Calc.fmt(sleepNeed)} h need.")
-                    Gap(8)
-                    // Bedtimes as hours after 6 pm, so 23:00 and 00:30 sit close together.
-                    val beds = days.indices.mapNotNull { i ->
-                        byDay[i]?.let { s ->
-                            val t = java.time.Instant.ofEpochMilli(s.bedAt).atZone(zone).toLocalTime()
-                            i.toFloat() to (((t.hour * 60 + t.minute) - 18 * 60 + 1440) % 1440) / 60f
-                        }
-                    }
-                    if (beds.size >= 3) {
-                        LineChart(listOf(beds), listOf(MaterialTheme.colorScheme.tertiary))
-                        val mean = beds.map { it.second }.average()
-                        val h = ((mean + 18) % 24).toInt()
-                        val m = ((mean % 1) * 60).roundToInt()
-                        Muted("Bedtimes (higher = later); average about %02d:%02d. Steadier is better.".format(h, m.coerceAtMost(59)))
-                    }
-                }
-            }
-        }
-
-        // ---------- HRV and resting heart rate ----------
-        item {
-            SectionCard("HRV and resting heart rate") {
-                val recent = hrv.filter { it.at >= System.currentTimeMillis() - 60 * 86_400_000L }.sortedBy { it.at }
-                if (recent.size < 2) {
-                    Muted("Measure a few mornings in More → Morning HRV to see your trend.")
-                } else {
-                    val days = recent.map { (it.at / 86_400_000.0).toFloat() }
-                    val all = recent.map { it.forTrend() }
-                    // The week's average as a line through the scattered single readings.
-                    val daily = HrvTrend.daily(all).toSortedMap()
-                    val weekly = daily.keys.mapNotNull { d ->
-                        val w = daily.filterKeys { it in (d - 6)..d }.values
-                        if (w.size < HrvTrend.WEEK_MIN) null else d.toFloat() to kotlin.math.exp(w.average()).toFloat()
-                    }
-                    Text("HRV (RMSSD, ms)", style = MaterialTheme.typography.labelLarge)
-                    LineChart(
-                        listOf(days.indices.map { days[it] to recent[it].rmssdMs.toFloat() }, weekly),
-                        listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.primary),
-                        showPoints = false,
-                    )
-                    val status = HrvTrend.status(all, today)
-                    Muted(
-                        if (status != null) "This week ${status.week.roundToInt()} ms; your normal is ${status.low.roundToInt()}–${status.high.roundToInt()}. The bright line is the 7-day average, the faint one single mornings."
-                        else HrvTrend.morningsNeeded(all, today).let { "$it more ${if (it == 1) "morning" else "mornings"} and Bear can show your normal range." },
-                    )
-                    Gap(8)
-                    Text("Resting heart rate (bpm)", style = MaterialTheme.typography.labelLarge)
-                    LineChart(listOf(days.indices.map { days[it] to recent[it].heartRate.toFloat() }), listOf(MaterialTheme.colorScheme.tertiary))
-                    Muted("HRV drifting down and resting heart rate drifting up over several days usually means you need more recovery.")
                 }
             }
         }
@@ -252,49 +232,106 @@ fun InsightsScreen(nav: Nav) {
         item {
             SectionCard("Strength trends") {
                 val d = data
-                if (d == null) {
-                    Muted("Loading…")
-                } else {
-                    // Best estimated 1RM per session for each weight × reps lift (RPE-adjusted when rated).
-                    val perExercise = d.sets
-                        .filter { it.completed && !it.isWarmup && (it.weightKg ?: 0.0) > 0 && (it.reps ?: 0) > 0 }
-                        .filter { d.exercises[it.exerciseId]?.type == ExerciseType.WEIGHT_REPS }
-                        .filter { d.workouts[it.workoutId]?.endedAt != null }
-                        .groupBy { it.exerciseId }
-                        .mapValues { (_, sets) ->
-                            // Only the 8 weeks compared, so older unrated sessions don't decide how these are judged.
-                            Strength.perSession(
-                                sets.groupBy { it.workoutId }.map { (wid, ws) ->
-                                    d.workouts.getValue(wid).startedAt.toLocalDate().toEpochDay() to ws.map { it.asLift() }
-                                }.filter { it.first > today - 56 },
-                            )
-                        }
-                    val trends = perExercise.mapNotNull { (id, sessions) ->
-                        Insights.strengthTrend(sessions, today)?.let { d.exercises.getValue(id) to it }
-                    }.sortedByDescending { it.second.sessions }.take(8)
-                    if (trends.isEmpty()) {
-                        Muted("Lifts done in the last 4 weeks will show here.")
-                    } else {
-                        trends.forEach { (e, t) ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(e.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                Text("${(t.recentBest * 2).roundToInt() / 2.0} kg", style = MaterialTheme.typography.bodyMedium)
-                            }
-                            val note = when {
-                                t.plateau -> "Flat for 4 weeks. Worth a look at your next review: rep range, load or a lighter week."
-                                t.changePct != null -> "%+.1f%% vs the 4 weeks before".format(t.changePct)
-                                else -> "New in the last 4 weeks"
-                            }
-                            Text(
-                                note, style = MaterialTheme.typography.bodySmall,
-                                color = if (t.plateau) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                if (d == null) Muted("Loading…") else {
+                    val lifts = remember(d, today) {
+                        liftSummaries(d.sets, d.exercises, d.workouts.filterValues { it.endedAt != null }.mapValues { it.value.startedAt.toLocalDate().toEpochDay() }, today)
+                            .filter { it.second.trend != null }.take(8)
+                    }
+                    if (lifts.isEmpty()) Muted("Lifts done in the last 4 weeks will show here.") else {
+                        lifts.forEach { (e, s) -> LiftRow(e.name, s.note, "${s.kg.roundToInt()} kg", s.points, today - LiftTrend.WEEKS * 7, today, s.up) { nav.go(Screen.ExerciseDetail(e.id)) } }
                         Gap(4)
-                        Muted("Best estimated 1RM in the last 4 weeks, counting the reps you had left (from your RPE). Good to about ±5%, so small changes are noise.")
+                        FinePrint("Best estimated 1RM in the last 4 weeks, counting the reps you had left. Good to about 5%, so small changes are noise.")
                     }
                 }
             }
         }
+
+        // ---------- Resting heart rate ----------
+        val rested = hrv.filter { it.at >= System.currentTimeMillis() - 60 * 86_400_000L }.sortedBy { it.at }
+        if (rested.size >= 2) item {
+            SectionCard("Resting heart rate") {
+                TrendChart(listOf(ChartLine(rested.map { it.at.toLocalDate().toEpochDay().toFloat() to it.heartRate.toFloat() }, BearColors.Data)), value = { "%.0f bpm".format(it) }, height = 120.dp)
+                Gap(6)
+                FinePrint("Drifting up over several days, with HRV drifting down, usually means you need more recovery.")
+            }
+        }
+        item { Muted("Built from what you log. Estimates for spotting trends, not lab measurements.") }
+    }
+}
+
+/** The clock time [hours] after noon. */
+private fun clock(hours: Double): String = ((hours * 60).roundToInt() + 12 * 60).let { "%02d:%02d".format(it / 60 % 24, it % 60) }
+
+/** Every morning as a dot, the week's average as the line, your normal range shaded: 60 days. */
+@Composable
+internal fun HrvChart(readings: List<HrvTrend.Reading>, status: HrvTrend.Status?, today: Long, tap: Boolean = true) {
+    val lines = remember(readings, today) {
+        val from = today - 60
+        val single = readings.filter { it.day > from }.groupBy { it.day }.toSortedMap().map { (d, r) -> d.toFloat() to r.map { it.rmssdMs }.average().toFloat() }
+        single to HrvTrend.weekly(readings).filter { it.first > from }.map { it.first.toFloat() to it.second.toFloat() }
+    }
+    TrendChart(
+        listOf(
+            ChartLine(lines.first, MaterialTheme.colorScheme.onSurfaceVariant, "Each morning", LineLook.DOTS),
+            ChartLine(lines.second, MaterialTheme.colorScheme.onSurface, "7-day average", LineLook.MAIN),
+        ),
+        value = { "%.0f ms".format(it) }, tap = tap,
+        band = status?.let { ChartBand(it.low.toFloat(), it.high.toFloat(), "Your normal, ${it.low.roundToInt()} to ${it.high.roundToInt()}") },
+        empty = "Measure a few mornings in More → Morning HRV to see your trend.",
+    )
+}
+
+/** The week in three dials: sleep against what you need, HRV against your normal, fatigue against your six-week average. */
+@Composable
+private fun WeekDials(sleep: Insights.SleepStats?, need: Double, hrv: HrvTrend.Status?, days: List<Insights.LoadDay>) {
+    val form = Insights.form(days)
+    val ratio = Insights.formRatio(days)
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Dial(
+            "Sleep", sleep?.let { "%.1f h".format(it.avgHours) }, if (sleep == null) "Not logged" else "need ${Calc.fmt(need)} h",
+            sleep?.let { listOf(RingArc(0f, (it.avgHours / need).toFloat().coerceIn(0.02f, 1f), levelColor(Readiness.sleepLevel(it, need)))) },
+        )
+        // The green stretch is your normal range; the dot is this week.
+        Dial(
+            "HRV", hrv?.let { "${it.week.roundToInt()} ms" }, hrv?.let { "normal ${it.low.roundToInt()}–${it.high.roundToInt()}" } ?: "Needs mornings",
+            hrv?.let { listOf(RingArc(0.3f, 0.7f, BearColors.Good.copy(alpha = 0.55f))) },
+            dot = hrv?.let { (0.3 + 0.4 * (it.week - it.low) / (it.high - it.low)).toFloat().coerceIn(0.02f, 0.98f) },
+        )
+        // Full circle at one and a half times the average.
+        Dial(
+            "Fatigue", ratio?.let { "${((1 - it) * 100).roundToInt()} %" }, if (ratio == null) "Needs 4 weeks" else "of your average",
+            if (ratio != null && form != null) listOf(RingArc(0f, ((1 - ratio) / 1.5).toFloat().coerceIn(0.02f, 1f), levelColor(Readiness.loadLevel(form)))) else null,
+        )
+    }
+}
+
+@Composable
+private fun Dial(label: String, value: String?, note: String, arcs: List<RingArc>?, dot: Float? = null) {
+    Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+        Ring(arcs.orEmpty(), size = 96.dp, stroke = 5.dp, dot = dot) { BigNumber(value ?: "–", MaterialTheme.typography.headlineSmall, maxLines = 1) }
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        FinePrint(note)
+    }
+}
+
+/** Hard sets for one muscle: this week's bar, a tick at the usual, and the range that builds muscle shaded behind. */
+@Composable
+private fun MuscleRow(name: String, now: Double, usual: Double) {
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val ink = MaterialTheme.colorScheme.onSurface
+    val said = "$name: ${Calc.fmt(Calc.round2(now))} this week, ${"%.1f".format(usual)} in a usual week"
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) { contentDescription = said }, verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        Canvas(Modifier.weight(1f).height(14.dp)) {
+            fun x(sets: Double) = (sets / 24).toFloat().coerceIn(0f, 1f) * size.width
+            val h = 5.dp.toPx()
+            val y = (size.height - h) / 2
+            val r = CornerRadius(h / 2)
+            drawRoundRect(track.copy(alpha = 0.6f), Offset(0f, y), Size(size.width, h), r)
+            drawRect(ink.copy(alpha = 0.10f), Offset(x(10.0), 0f), Size(x(20.0) - x(10.0), size.height))
+            if (now > 0) drawRoundRect(BearColors.Data, Offset(0f, y), Size(maxOf(x(now), h), h), r)
+            if (usual > 0) drawRect(ink.copy(alpha = 0.85f), Offset(x(usual) - 0.75.dp.toPx(), 1.dp.toPx()), Size(1.5.dp.toPx(), size.height - 2.dp.toPx()))
+        }
+        Text(Calc.fmt(Calc.round2(now)), Modifier.width(38.dp), style = MaterialTheme.typography.bodyMedium.numerals(), textAlign = TextAlign.End)
     }
 }

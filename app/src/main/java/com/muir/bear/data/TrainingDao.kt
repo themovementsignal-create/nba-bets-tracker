@@ -131,6 +131,9 @@ interface TrainingDao {
     @Query("SELECT * FROM workout WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
     fun activeWorkout(): Flow<Workout?>
 
+    @Query("SELECT * FROM workout WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    suspend fun workoutInProgress(): Workout?
+
     @Query("SELECT * FROM workout WHERE id = :id")
     fun workoutFlow(id: Long): Flow<Workout?>
 

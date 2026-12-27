@@ -3,6 +3,7 @@
 package com.muir.bear.ui
 
 import com.muir.bear.data.isWarmup
+import com.muir.bear.domain.scoreText
 import com.muir.bear.domain.setScore
 import com.muir.bear.domain.setVolume
 import com.muir.bear.domain.scoreLabel
@@ -98,9 +99,9 @@ fun personalRecords(type: String, history: List<SetWithTime>, bodyKg: Double): L
             if (type == ExerciseType.BODYWEIGHT) {
                 best("Best set", { setScore(type, it, bodyKg) }) { describeSet(type, it.set) }
             } else {
-                best("Estimated 1RM", { setScore(type, it, bodyKg) }) { "${Calc.fmt(halfKg(setScore(type, it.set, bodyKg)))} kg (${describeSet(type, it.set)})" }
+                best("Estimated 1RM, on the reps you did", { setScore(type, it, bodyKg) }) { "${Calc.fmt(halfKg(setScore(type, it.set, bodyKg)))} kg (${describeSet(type, it.set)})" }
                 // Only from sets you rated: counts the reps left in the tank too.
-                best("Effort-adjusted 1RM", { if (it.rpe != null) Strength.e1rm(it.weightKg ?: 0.0, it.reps ?: 0, it.rpe) else null }) {
+                best("Estimated 1RM, counting reps you had left", { if (it.rpe != null) Strength.e1rm(it.weightKg ?: 0.0, it.reps ?: 0, it.rpe) else null }) {
                     "${Calc.fmt(halfKg(Strength.e1rm(it.set.weightKg ?: 0.0, it.set.reps ?: 0, it.set.rpe)))} kg " +
                         "(${describeSet(type, it.set)} @ ${Calc.fmt(it.set.rpe)})"
                 }
@@ -257,7 +258,7 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         SummaryTile("Sets", done.size.toString(), Modifier.weight(1f))
-                        SummaryTile("PRs", if (prs.isNotEmpty()) "🏆 ${prs.size}" else "0", Modifier.weight(1f))
+                        SummaryTile("PRs", prs.size.toString(), Modifier.weight(1f)) { if (prs.isNotEmpty()) Trophy(18.dp) }
                     }
                 }
                 if (prs.isNotEmpty()) item {
@@ -267,7 +268,7 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                 Text(ex?.name ?: "…", Modifier.weight(1f))
                                 Text(
-                                    if (ex?.type == ExerciseType.WEIGHT_REPS) "est. 1RM ${Calc.fmt(halfKg(bar))} → ${Calc.fmt(halfKg(best))} kg" else "new best",
+                                    if (ex?.type == ExerciseType.WEIGHT_REPS) "est. 1RM ${Calc.fmt(halfKg(bar))} → ${Calc.fmt(halfKg(best))} kg" else "${scoreText(ex?.type.orEmpty(), bar)} → ${scoreText(ex?.type.orEmpty(), best)}",
                                     color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
@@ -295,10 +296,10 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
                 SectionCard(ex?.name ?: "…", onClick = ex?.let { { nav.go(Screen.ExerciseDetail(it.id)) } }) {
                     group.sortedBy { it.setIndex }.forEachIndexed { i, s ->
                         val isPr = s == bestHere && prBar > 0 && setScore(type, s, bodyKg) > prBar
-                        Row {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${if (s.isWarmup) "W" else (i + 1).toString()}  ", fontWeight = FontWeight.Bold)
                             Text(describeSet(type, s), Modifier.weight(1f))
-                            if (isPr) Text("🏆 PR", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+                            if (isPr) Trophy(16.dp)
                         }
                     }
                 }
@@ -316,11 +317,14 @@ fun WorkoutDetailScreen(workoutId: Long, nav: Nav) {
 }
 
 @Composable
-private fun SummaryTile(label: String, value: String, modifier: Modifier) {
+private fun SummaryTile(label: String, value: String, modifier: Modifier, mark: @Composable () -> Unit = {}) {
     Column(modifier.bentoSurface(glowFor(label)).padding(16.dp)) {
         CardLabel(label)
         Gap(6)
-        BigNumber(value, MaterialTheme.typography.displaySmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigNumber(value, MaterialTheme.typography.displaySmall)
+            mark()
+        }
     }
 }
 
@@ -346,60 +350,6 @@ private fun ExerciseList(nav: Nav, showTitle: Boolean) {
             Column(Modifier.fillMaxWidth().clickable { nav.go(Screen.ExerciseDetail(e.id)) }.padding(vertical = 10.dp)) {
                 Text(e.name, style = MaterialTheme.typography.bodyLarge)
                 Muted(ExerciseType.label(e.type) + if (e.isCustom) " · custom" else "")
-            }
-        }
-    }
-}
-
-@Composable
-fun ExerciseDetailScreen(exerciseId: Long, nav: Nav) {
-    val bodyKg = LocalBodyKg.current
-    val dao = Graph.dao
-    val exercise by dao.exerciseFlow(exerciseId).collectAsState(initial = null)
-    val history by dao.historyFlow(exerciseId).collectAsState(initial = emptyList())
-    val ex = exercise
-    Scaffold(topBar = {
-        AppTopBar(ex?.name ?: "Exercise", onBack = { nav.back() }) {
-            TextButton(onClick = { nav.go(Screen.ExerciseEdit(exerciseId)) }) { Text("Edit") }
-        }
-    }) { padding ->
-        if (ex == null) return@Scaffold
-        val type = ex.type
-        val bySession = history.groupBy { it.set.workoutId }
-        val points = bySession.values.mapNotNull { sets ->
-            val best = sets.filter { !it.set.isWarmup }.maxOfOrNull { setScore(type, it.set, bodyKg) } ?: return@mapNotNull null
-            if (best <= 0) null else (sets.first().startedAt.toLocalDate().toEpochDay().toFloat() to best.toFloat())
-        }
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                SectionCard("Personal records") {
-                    val prs = personalRecords(type, history, bodyKg)
-                    if (prs.isEmpty()) Muted("No completed sets yet.")
-                    prs.forEachIndexed { i, pr ->
-                        // Stacked, so long labels and values never squeeze each other.
-                        if (i > 0) Gap(10)
-                        Muted(pr.label)
-                        Text("${pr.value} · ${fmtDate(pr.date)}", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-            item {
-                SectionCard("Progress") {
-                    Muted(scoreLabel(type) + ", best set per session")
-                    Gap(4)
-                    LineChart(listOf(points), listOf(MaterialTheme.colorScheme.primary))
-                }
-            }
-            item { Text("History", style = MaterialTheme.typography.titleMedium) }
-            items(bySession.entries.toList(), key = { it.key }) { (wid, sets) ->
-                SectionCard(onClick = { nav.go(Screen.WorkoutDetail(wid)) }) {
-                    Text("${fmtDate(sets.first().startedAt)} · ${sets.first().workoutName}", style = MaterialTheme.typography.titleSmall)
-                    Muted(sets.joinToString("   ") { (if (it.set.isWarmup) "W " else "") + describeSet(type, it.set) })
-                }
             }
         }
     }

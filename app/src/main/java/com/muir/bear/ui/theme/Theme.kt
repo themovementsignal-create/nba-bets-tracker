@@ -31,6 +31,11 @@ object BearColors {
     val Stone = Color(0xFFC9B79A)
     val Ink = Color(0xFF121212)
     val Red = Color(0xFFE5776A)
+    /** Lines and bars on charts: the bronze, a little brighter so a thin line reads. */
+    val Data = Color(0xFFC49A60)
+    /** How the body is doing, and nothing else: good, fair (with [Red] for poor). Always beside a word, never colour alone. */
+    val Good = Color(0xFF4FD18B)
+    val Fair = Color(0xFFE3B34C)
 }
 
 private val BearDark = darkColorScheme(

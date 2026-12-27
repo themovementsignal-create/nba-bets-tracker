@@ -7,6 +7,7 @@ import com.muir.bear.data.ExerciseAlt
 import com.muir.bear.data.ExerciseTidy
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.MuscleData
+import com.muir.bear.data.Prefs
 import com.muir.bear.data.SetKind
 import com.muir.bear.data.Setting
 import com.muir.bear.data.Settings
@@ -14,9 +15,14 @@ import com.muir.bear.data.Template
 import com.muir.bear.data.TemplateExercise
 import com.muir.bear.data.TemplateKind
 import com.muir.bear.data.Workout
+import com.muir.bear.data.get
+import com.muir.bear.data.put
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.data.seedFuel
+import com.muir.bear.data.raiseOldDefaults
 import com.muir.bear.data.seedIfNeeded
+import com.muir.bear.domain.BlockReport
+import com.muir.bear.domain.WeekPlan
 import com.muir.bear.io.DataIO
 import com.muir.bear.ui.Actions
 import kotlinx.coroutines.runBlocking
@@ -165,7 +171,7 @@ class DataFlowsTest {
         val other = dao.insertExercise(Exercise(name = "Test Barbell Row", type = ExerciseType.WEIGHT_REPS, isCustom = true))
         dao.insertAlt(ExerciseAlt(exerciseId = other, altExerciseId = rows))
         dao.insertAlt(ExerciseAlt(exerciseId = row, altExerciseId = rows)) // would point at itself
-        dao.putSetting(Setting(Settings.DASH_LIFTS, "$rows,$other"))
+        dao.putSetting(Setting(Settings.MAIN_LIFTS, "$rows,$other"))
         val tid = dao.insertTemplate(Template(name = "Tidy test"))
         dao.insertTemplateExercise(TemplateExercise(templateId = tid, exerciseId = row, position = 0, target = "8-10"))
         val wid = dao.insertWorkout(Workout(name = "Rows", startedAt = 1_000_000L, endedAt = 4_600_000L))
@@ -190,7 +196,7 @@ class DataFlowsTest {
         assertEquals("gaps filled, the rest its own", listOf("elbow in", "lats", "120"), listOf(kept.notes, kept.muscles, "${kept.restSeconds}"))
         assertEquals(listOf(row), dao.alternatives(other).map { it.id })
         assertTrue(dao.alternatives(row).isEmpty())
-        assertEquals("$row,$other", dao.setting(Settings.DASH_LIFTS))
+        assertEquals("$row,$other", dao.setting(Settings.MAIN_LIFTS))
         assertNotNull("a barbell row is another exercise", dao.exercise(other))
         assertEquals(ExerciseType.LOAD_DISTANCE, dao.exercise(crawl)!!.type)
         assertEquals(20.0, dao.sets(wid).single { it.exerciseId == crawl }.distanceM!!, 1e-9)
@@ -198,6 +204,33 @@ class DataFlowsTest {
         assertEquals("once only", 1, saved)
         // And a plan that says "Dumbbell Row" finds it, instead of making another.
         assertEquals(row, Actions.quickExercise("test dumbbell row", ExerciseType.WEIGHT_REPS, 90).id)
+    }
+
+    @Test fun oldStartingValuesGoUpOnceAndYourOwnStay() = runBlocking {
+        suspend fun rest(name: String, seconds: Int) = dao.exerciseByName(name)!!.let { dao.updateExercise(it.copy(restSeconds = seconds)) }
+        rest("Seated Calf Raise", 60)
+        rest("Face Pull", 45) // changed by you
+        rest("Bench Press", 60) // never a 60 s lift of Bear's, so your choice
+        val own = dao.insertExercise(Exercise(name = "Test Cable Curl", type = ExerciseType.WEIGHT_REPS, isCustom = true, restSeconds = 60))
+        dao.put(Prefs.MONTHLY_SESSION_TARGET, 8)
+        dao.deleteSetting("data_defaults_2026_12")
+        raiseOldDefaults(Graph.db)
+        assertEquals(listOf(90, 45, 60), listOf("Seated Calf Raise", "Face Pull", "Bench Press").map { dao.exerciseByName(it)!!.restSeconds })
+        assertEquals(60, dao.exercise(own)!!.restSeconds)
+        assertEquals(9, dao.get(Prefs.MONTHLY_SESSION_TARGET))
+        // Once only: what you choose afterwards stays.
+        dao.put(Prefs.MONTHLY_SESSION_TARGET, 8)
+        raiseOldDefaults(Graph.db)
+        assertEquals(8, dao.get(Prefs.MONTHLY_SESSION_TARGET))
+        // A much lower or higher target was a choice, not the old default.
+        dao.put(Prefs.MONTHLY_SESSION_TARGET, 4)
+        dao.deleteSetting("data_defaults_2026_12")
+        raiseOldDefaults(Graph.db)
+        assertEquals(4, dao.get(Prefs.MONTHLY_SESSION_TARGET))
+        // As the app starts: the other tests see Bear's own values.
+        rest("Face Pull", 90)
+        rest("Bench Press", 150)
+        dao.put(Prefs.MONTHLY_SESSION_TARGET, Prefs.MONTHLY_SESSION_TARGET.default)
     }
 
     @Test fun restoreRefusesAFileThatIsNotABackup() = runBlocking {
@@ -272,5 +305,73 @@ class DataFlowsTest {
         assertEquals(8, done.rpe)
         assertEquals(2, dao.sets(wid).size)
         assertTrue(dao.sets(wid).all { it.completed })
+    }
+
+    /** Going round together, apart again, and in another order: every set stays, with what was logged. */
+    @Test fun supersetAndOrderKeepEverySet() = runBlocking {
+        val ids = listOf("Round A", "Round B", "Round C").map { dao.insertExercise(Exercise(name = it, type = ExerciseType.WEIGHT_REPS)) }
+        val wid = dao.insertWorkout(Workout(name = "Rounds", startedAt = System.currentTimeMillis()))
+        ids.forEachIndexed { o, e -> dao.insertSets((0..2).map { WorkoutSet(workoutId = wid, exerciseId = e, exerciseOrder = o, setIndex = it, weightKg = 10.0 * o + it, reps = 5, completed = o == 0 && it == 0) }) }
+        suspend fun groups() = dao.sets(wid).groupBy { it.exerciseOrder }.toSortedMap().values.map { g -> g.minOf { it.id } }
+        suspend fun logged() = dao.sets(wid).map { listOf(it.id, it.exerciseId, it.setIndex, it.weightKg, it.reps, it.completed) }.toSet()
+        val (a, b, c) = groups()
+        val before = logged()
+
+        Actions.setSuperset(wid, listOf(a, c), "A", listOf(a, c, b))
+        assertEquals(listOf(a, c, b), groups())
+        assertEquals(setOf(ids[0], ids[2]), dao.sets(wid).filter { it.superset == "A" }.map { it.exerciseId }.toSet())
+        assertEquals(before, logged())
+
+        Actions.addRound(wid, listOf(0, 1))
+        assertEquals(listOf(4, 4, 3), dao.sets(wid).groupBy { it.exerciseOrder }.toSortedMap().values.map { it.size })
+        assertTrue("a new round joins the superset", dao.sets(wid).filter { it.exerciseOrder < 2 }.all { it.superset == "A" })
+
+        Actions.setSuperset(wid, listOf(a, c), "")
+        assertTrue(dao.sets(wid).all { it.superset.isEmpty() })
+        Actions.reorderExercises(wid, listOf(b, a, c))
+        assertEquals(listOf(b, a, c), groups())
+        assertTrue(logged().containsAll(before))
+    }
+
+    @Test fun setsPutAsideGoIntoTheNextWorkoutOnce() = runBlocking {
+        val t = dao.allTemplates().first { it.kind == TemplateKind.STRENGTH && dao.templateExercisesList(it.id).any { te -> !te.warmup } }
+        val items = dao.templateExercisesList(t.id)
+        val inIt = items.first { !it.warmup }
+        val other = dao.allExercises().first { e -> items.none { it.exerciseId == e.id } }
+        dao.putSetting(Setting(Settings.ACTIVE_VENUE, ""))
+        Actions.addToNext(inIt.exerciseId, 2)
+        Actions.addToNext(other.id, 1)
+        Actions.addToNext(other.id, 2)
+        val wid = Actions.startWorkout(t.id)
+        val sets = dao.sets(wid)
+        val before = items.filter { it.exerciseId == inIt.exerciseId }.sumOf { it.sets }
+        assertEquals("on top of its own sets", before + 2, sets.count { it.exerciseId == inIt.exerciseId })
+        assertEquals("a new one, at the end", List(3) { sets.maxOf { it.exerciseOrder } }, sets.filter { it.exerciseId == other.id }.map { it.exerciseOrder })
+        assertTrue("used up", dao.get(Prefs.NEXT_EXTRAS).isEmpty())
+        // In a workout, it goes straight in.
+        Actions.addToNext(other.id, 1)
+        assertEquals(4, dao.sets(wid).count { it.exerciseId == other.id })
+        assertTrue(dao.get(Prefs.NEXT_EXTRAS).isEmpty())
+        Actions.discardWorkout(wid)
+    }
+
+    @Test fun mainLiftsFollowAJoinAndAnImport() = runBlocking {
+        val keep = dao.insertExercise(Exercise(name = "Join Keep Lift", type = ExerciseType.WEIGHT_REPS))
+        val gone = dao.insertExercise(Exercise(name = "Join Gone Lift", type = ExerciseType.WEIGHT_REPS))
+        dao.put(Prefs.MAIN_LIFTS, listOf(gone, keep))
+        dao.put(Prefs.NEXT_EXTRAS, listOf(WeekPlan.Sets(gone, 2)))
+        ExerciseTidy.join(keep, gone)
+        assertEquals(listOf(keep), dao.get(Prefs.MAIN_LIFTS))
+        assertEquals(listOf(WeekPlan.Sets(keep, 2)), dao.get(Prefs.NEXT_EXTRAS))
+
+        // An ordinary file leaves your choices alone; a program that names its own replaces them.
+        DataIO.importTemplates(DataIO.TEMPLATE_EXAMPLE_CSV)
+        assertEquals(listOf(keep), dao.get(Prefs.MAIN_LIFTS))
+        val preview = DataIO.previewTemplates(BlockReport.IMPORT_EXAMPLE)
+        assertEquals(listOf("Back Squat"), preview.templates.single().items.filter { it.main }.map { it.name })
+        assertEquals("a preview changes nothing", listOf(keep), dao.get(Prefs.MAIN_LIFTS))
+        DataIO.importTemplates(BlockReport.IMPORT_EXAMPLE)
+        assertEquals(listOf("Back Squat"), dao.get(Prefs.MAIN_LIFTS).map { dao.exercise(it)!!.name })
+        assertEquals(listOf("lats", "hamstrings"), dao.get(Prefs.PUSH_MUSCLES))
     }
 }

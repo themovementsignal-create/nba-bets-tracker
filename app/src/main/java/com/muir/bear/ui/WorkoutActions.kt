@@ -8,12 +8,16 @@ import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
 import com.muir.bear.data.GearUsage
 import com.muir.bear.data.SessionType
+import com.muir.bear.data.Prefs
 import com.muir.bear.data.Settings
+import com.muir.bear.data.get
+import com.muir.bear.data.put
 import com.muir.bear.data.Venue
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Calc
 import com.muir.bear.domain.ExerciseNames
+import com.muir.bear.domain.WeekPlan
 
 /** Database actions shared by several screens. All are suspend and run off the main thread via Room. */
 object Actions {
@@ -55,7 +59,36 @@ object Actions {
             }
             dao.insertSets(sets)
         }
+        // Sets you put aside for this session, from Today or the block's page.
+        for (extra in dao.get(Prefs.NEXT_EXTRAS)) {
+            val ex = dao.exercise(extra.exerciseId) ?: continue
+            topUp(wid, if (equipment != null) Calc.substitute(ex, dao.alternatives(ex.id), { it.equipment }, equipment) else ex, extra.sets)
+        }
+        dao.put(Prefs.NEXT_EXTRAS, emptyList())
         wid
+    }
+
+    /** [sets] more of an exercise: on top of its own sets when the workout has it, else as a new one at the end. */
+    private suspend fun topUp(workoutId: Long, exercise: Exercise, sets: Int) {
+        val own = dao.sets(workoutId).filter { it.exerciseId == exercise.id && !it.isWarmup }.maxByOrNull { it.exerciseOrder }
+        if (own != null) repeat(sets) { addSet(workoutId, own.exerciseOrder) } else addExercise(workoutId, exercise, sets)
+    }
+
+    /** Puts more sets of an exercise in the workout you're in, or keeps them for the next one you start. */
+    suspend fun addToNext(exerciseId: Long, sets: Int) = Graph.db.withTransaction {
+        val active = dao.workoutInProgress()
+        if (active != null) dao.exercise(exerciseId)?.let { topUp(active.id, it, sets) }
+        else dao.put(Prefs.NEXT_EXTRAS, WeekPlan.parse(WeekPlan.format(dao.get(Prefs.NEXT_EXTRAS) + WeekPlan.Sets(exerciseId, sets))))
+    }
+
+    suspend fun dropFromNext(exerciseId: Long) = Graph.db.withTransaction {
+        dao.put(Prefs.NEXT_EXTRAS, dao.get(Prefs.NEXT_EXTRAS).filter { it.exerciseId != exerciseId })
+    }
+
+    /** The count starts again from today. */
+    suspend fun startNewBlock() = Graph.db.withTransaction {
+        dao.put(Prefs.PROGRAM_START, today())
+        dao.put(Prefs.PROGRAM_REVIEW_SNOOZE, null)
     }
 
     /**
@@ -106,21 +139,17 @@ object Actions {
         }
     }
 
-    suspend fun moveExercise(workoutId: Long, exerciseOrder: Int, delta: Int) {
-        val all = dao.sets(workoutId)
-        val orders = all.map { it.exerciseOrder }.distinct().sorted()
-        val idx = orders.indexOf(exerciseOrder)
-        val otherIdx = idx + delta
-        if (idx < 0 || otherIdx !in orders.indices) return
-        val other = orders[otherIdx]
-        Graph.db.withTransaction {
-            all.forEach { s ->
-                when (s.exerciseOrder) {
-                    exerciseOrder -> dao.updateSet(s.copy(exerciseOrder = other))
-                    other -> dao.updateSet(s.copy(exerciseOrder = exerciseOrder))
-                }
-            }
-        }
+    /** One more set of each of these exercises. */
+    suspend fun addRound(workoutId: Long, exerciseOrders: List<Int>) = Graph.db.withTransaction { exerciseOrders.forEach { addSet(workoutId, it) } }
+
+    /**
+     * Puts exercises together to go round ([letter]), or takes them apart (""), and saves the order
+     * they're then in. [groupIds] as in [reorderExercises]. Only this workout changes, never its template.
+     */
+    suspend fun setSuperset(workoutId: Long, groupIds: Collection<Long>, letter: String, order: List<Long>? = null) = Graph.db.withTransaction {
+        dao.sets(workoutId).groupBy { it.exerciseOrder }.values.filter { g -> g.minOf { it.id } in groupIds }.flatten()
+            .filter { it.superset != letter }.forEach { dao.updateSet(it.copy(superset = letter)) }
+        if (order != null) reorderExercises(workoutId, order)
     }
 
     /** Saves a new exercise order. [groupIds] identify each exercise group by its first set id. */
@@ -167,12 +196,4 @@ object Actions {
             .filter { !it.retired && sessionType in Calc.tags(it.defaultFor) }
             .forEach { dao.insertGearUsage(GearUsage(gearId = it.id, sessionType = sessionType, sessionId = sessionId, at = at)) }
     }
-
-    /** Sets from the most recent finished workout containing this exercise (excluding [workoutId]). */
-    suspend fun previousSets(exerciseId: Long, workoutId: Long): List<WorkoutSet> {
-        val h = dao.history(exerciseId, workoutId)
-        val last = h.firstOrNull()?.set?.workoutId ?: return emptyList()
-        return h.filter { it.set.workoutId == last }.map { it.set }.filter { !it.isWarmup }
-    }
 }
-

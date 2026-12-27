@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.muir.bear.ErrorLog
+import com.muir.bear.domain.MainLifts
+import com.muir.bear.domain.Muscles
 import com.muir.bear.io.DataIO
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -114,6 +116,9 @@ fun ImportTemplatesScreen(nav: Nav) {
                             Gap(8)
                             Text("New to your library: ${p.newExercises.joinToString()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
+                        val main = p.templates.filterIndexed { ti, _ -> ti in keep }.flatMap { t -> t.items.filter { it.main }.map { it.matched ?: it.name } }.distinct()
+                        if (main.isNotEmpty()) { Gap(8); Muted("Your main lifts become: ${main.take(MainLifts.MOST).joinToString()}") }
+                        if (p.push.isNotEmpty()) { Gap(8); Muted("Muscles to push become: ${p.push.joinToString { Muscles.label(it) }}") }
                         if (p.problems.isNotEmpty()) {
                             Gap(8)
                             Muted("Skipped:")

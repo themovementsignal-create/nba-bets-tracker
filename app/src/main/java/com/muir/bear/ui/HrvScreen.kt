@@ -352,7 +352,7 @@ fun HrvScreen(nav: Nav) {
                     Gap(12)
                     LinearProgressIndicator(progress = { ((s?.measured ?: 0.0) / MEASURE_S).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                     Gap(8)
-                    if (trace.size > 20) LineChart(listOf(trace), listOf(MaterialTheme.colorScheme.primary), showPoints = false)
+                    if (trace.size > 20) LiveTrace(trace)
                     Gap(8)
                     BigButton("Cancel", onClick = { stop() }, secondary = true)
                 }
@@ -363,7 +363,8 @@ fun HrvScreen(nav: Nav) {
                 SectionCard("Your readings") {
                     val recent = readings.take(30).reversed()
                     if (recent.size >= 2) {
-                        LineChart(listOf(recent.map { (it.at / 86_400_000.0).toFloat() to it.rmssdMs.toFloat() }), listOf(MaterialTheme.colorScheme.primary))
+                        val mine = remember(readings) { readings.map { it.forTrend() } }
+                        HrvChart(mine, HrvTrend.status(mine, today()), today())
                         Gap(4)
                     }
                     readings.take(10).forEach { r ->

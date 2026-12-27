@@ -1,91 +1,72 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.muir.bear.ui
 
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.FilledTonalButton
-import com.muir.bear.data.isWarmup
-import com.muir.bear.domain.setScore
-import com.muir.bear.domain.describeSet
-import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.muir.bear.Graph
 import com.muir.bear.data.Exercise
 import com.muir.bear.data.ExerciseType
-import com.muir.bear.data.WorkoutSet
-import com.muir.bear.domain.Calc
-import com.muir.bear.domain.Rounds
-import com.muir.bear.timer.RestTimer
-import com.muir.bear.domain.Strength
+import com.muir.bear.data.Workout
+import com.muir.bear.data.isWarmup
+import com.muir.bear.domain.WorkoutFlow
 import com.muir.bear.domain.setVolume
+import com.muir.bear.timer.RestTimer
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * The session you're in. What you're on is always on top; the rest waits below in one-liners and
+ * what's done folds away underneath. The order comes from the saved sets ([WorkoutFlow]), so
+ * leaving and coming back never loses your place. The clock lives in the dock ([WorkoutDock]).
+ */
 @Composable
 fun WorkoutScreen(workoutId: Long, nav: Nav) {
     val bodyKg = LocalBodyKg.current
@@ -93,295 +74,190 @@ fun WorkoutScreen(workoutId: Long, nav: Nav) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val workout by dao.workoutFlow(workoutId).collectAsState(initial = null)
-    val sets by dao.setsFlow(workoutId).collectAsState(initial = emptyList())
-    val exercises by dao.exercises().collectAsState(initial = emptyList())
+    val savedSets by dao.setsFlow(workoutId).collectAsState(initial = null)
+    val library by dao.exercises().collectAsState(initial = emptyList())
     val rest by RestTimer.state.collectAsState()
     val finished by RestTimer.lastFinished.collectAsState()
-    // Finished exercises fold to one line; tap one to open it again.
-    val reopened = remember { mutableStateListOf<Long>() }
-    // In a superset: the set to go to next (no rest between partners), however the last one got
-    // ticked: by hand, or by its own countdown. Cleared once it's done.
-    var supersetNext by remember { mutableStateOf<Long?>(null) }
-    var doneBefore by remember { mutableStateOf<Set<Long>?>(null) }
-    LaunchedEffect(sets) {
-        if (sets.isEmpty()) return@LaunchedEffect
-        val done = sets.filter { it.completed }.map { it.id }.toSet()
-        val fresh = doneBefore?.let { done - it }.orEmpty().singleOrNull()
-        doneBefore = done
-        supersetNext?.let { id -> if (sets.firstOrNull { it.id == id }?.completed != false) supersetNext = null }
-        val ticked = sets.firstOrNull { it.id == fresh && it.superset.isNotEmpty() } ?: return@LaunchedEffect
-        val round = sets.filter { it.superset == ticked.superset }.groupBy { it.exerciseOrder }.toSortedMap().values.toList()
-        val at = round.indexOfFirst { g -> g.any { it.id == ticked.id } }
-        val open = round.map { g -> g.any { !it.completed } }
-        if (!Rounds.restsAfter(open, at)) supersetNext = Rounds.next(open, at)?.let { i -> round[i].filter { !it.completed }.minBy { it.setIndex }.id }
-    }
-    var allExercises by remember { mutableStateOf<Map<Long, Exercise>>(emptyMap()) }
-    LaunchedEffect(exercises) { allExercises = dao.allExercises().associateBy { it.id } }
 
-    val exerciseIds = sets.map { it.exerciseId }.distinct()
-    var previous by remember { mutableStateOf<Map<Long, List<WorkoutSet>>>(emptyMap()) }
-    LaunchedEffect(exerciseIds) {
-        previous = exerciseIds.associateWith { Actions.previousSets(it, workoutId) }
+    // Archived exercises too: one can still be in this workout. And what earlier sessions say about each.
+    var known by remember { mutableStateOf<Map<Long, Exercise>?>(null) }
+    LaunchedEffect(library) { known = dao.allExercises().associateBy { it.id } }
+    var past by remember { mutableStateOf<Map<Long, Past>?>(null) }
+    val inIt = savedSets?.map { it.exerciseId }?.distinct()?.mapNotNull { id -> known?.get(id)?.let { id to it.type } }
+    LaunchedEffect(inIt, bodyKg) {
+        if (inIt == null || known == null) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        past = inIt.associate { (id, type) -> id to Past(dao.history(id, workoutId), type, bodyKg, now) }
     }
 
-    // Best score per exercise from earlier workouts, for live PR trophies.
-    var bestBefore by remember { mutableStateOf<Map<Long, Double>>(emptyMap()) }
-    // Effort-adjusted 1RM from the most recent session (last 6 weeks) where sets had an RPE.
-    var formE1rm by remember { mutableStateOf<Map<Long, Double>>(emptyMap()) }
-    LaunchedEffect(exerciseIds, allExercises.size, bodyKg) {
-        val history = exerciseIds.associateWith { dao.history(it, workoutId) }
-        bestBefore = exerciseIds.associateWith { id ->
-            val type = allExercises[id]?.type ?: ExerciseType.WEIGHT_REPS
-            history[id].orEmpty().filter { !it.set.isWarmup }.maxOfOrNull { setScore(type, it.set, bodyKg) } ?: 0.0
+    val sets = savedSets.orEmpty()
+    val entries = remember(sets, known, past, bodyKg) {
+        val seen = past ?: return@remember emptyList()
+        sets.groupBy { it.exerciseOrder }.toSortedMap().values.mapNotNull { g ->
+            val ex = known?.get(g.first().exerciseId) ?: return@mapNotNull null
+            Entry(ex, g.sortedBy { it.setIndex }, seen[ex.id] ?: Past(emptyList(), ex.type, bodyKg, 0), bodyKg)
         }
-        val since = System.currentTimeMillis() - 42 * 86_400_000L
-        formE1rm = exerciseIds.mapNotNull { id ->
-            if (allExercises[id]?.type != ExerciseType.WEIGHT_REPS) return@mapNotNull null
-            val rated = history[id].orEmpty().filter {
-                it.startedAt >= since && !it.set.isWarmup && it.set.rpe != null && (it.set.weightKg ?: 0.0) > 0 && (it.set.reps ?: 0) > 0
-            }
-            val last = rated.firstOrNull()?.set?.workoutId ?: return@mapNotNull null
-            val e1rm = rated.filter { it.set.workoutId == last }.maxOf { Strength.e1rm(it.set.weightKg!!, it.set.reps!!, it.set.rpe) }
-            id to e1rm
-        }.toMap()
     }
+    val byId = remember(entries) { entries.associateBy { it.id } }
+    val blocks = remember(entries) { WorkoutFlow.blocks(entries.map { it.group }) }
+    fun of(b: WorkoutFlow.Block) = b.ids.map(byId::getValue)
+    fun entryOf(setId: Long?) = setId?.let { id -> entries.firstOrNull { e -> e.sets.any { it.id == id } } }
 
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(250) } }
-
+    // What's on top. When it's finished it stays a moment, so you see the last tick land, then the next slides up.
     val listState = rememberLazyListState()
-    // Drag-to-reorder: local order while dragging, saved to the database on release.
-    var localOrder by remember { mutableStateOf<List<Long>?>(null) }
-    var dragKey by remember { mutableStateOf<Long?>(null) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val dueId = WorkoutFlow.current(blocks)?.id
+    var topId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(dueId, past != null) {
+        if (past == null || topId == dueId) return@LaunchedEffect
+        if (blocks.firstOrNull { it.id == topId }?.finished == true) delay(SETTLE_MS)
+        val first = topId == null
+        topId = dueId
+        if (!first) listState.requestScrollToItem(0)
+    }
+    val top = blocks.firstOrNull { it.id == topId } ?: WorkoutFlow.current(blocks)
 
     var showFinish by remember { mutableStateOf(false) }
     var showDiscard by remember { mutableStateOf(false) }
     var showTimer by remember { mutableStateOf(false) }
     var restPickerFor by remember { mutableStateOf<Exercise?>(null) }
     var pickerFor by remember { mutableStateOf<PickerTarget?>(null) }
-    var plateTarget by remember { mutableStateOf<Pair<Exercise, Double?>?>(null) }
+    var platesFor by remember { mutableStateOf<Entry?>(null) }
+    // The waiting one-liner showing its two buttons, and finished exercises opened again.
+    var opened by remember { mutableStateOf<Long?>(null) }
+    val reopened = remember { mutableStateListOf<Long>() }
+    // Done again after more work: folded, like the first time.
+    LaunchedEffect(blocks) { reopened.removeAll { id -> blocks.none { it.id == id && it.finished } } }
 
-    val w = workout
-    Box(Modifier.fillMaxSize()) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        // The whole name (two lines if needed); the actions live in the bottom bar.
-                        Text(w?.name ?: "Workout", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (w != null) {
-                            val lifted = sets.filter { it.completed }.sumOf { setVolume(allExercises[it.exerciseId]?.type ?: ExerciseType.WEIGHT_REPS, it) }
-                            Muted(fmtClock((now - w.startedAt) / 1000) + if (lifted > 0) " · ${fmtVolume(lifted)} lifted" else "")
-                        }
-                    }
-                },
-                navigationIcon = { BackButton { nav.back() } },
-            )
-        },
-        // Rest and Finish at the bottom, where the thumb already is.
-        bottomBar = {
-            if (w != null) {
-                Row(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
-                        .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    RestPill(rest, now, Modifier.weight(1f)) { showTimer = true }
-                    Button(onClick = { showFinish = true }, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
-                        Text("Finish", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-            }
-        },
-    ) { padding ->
-        if (w == null) {
-            Box(Modifier.fillMaxSize().padding(padding)) { Muted("Loading…", Modifier.padding(16.dp)) }
-            return@Scaffold
-        }
-        // Each exercise group is identified by its first set id, which stays stable when reordered.
-        val groupsById = sets.groupBy { it.exerciseOrder }.toSortedMap().values.associateBy { g -> g.minOf { it.id } }
-        val dbOrder = groupsById.keys.toList()
-        LaunchedEffect(dbOrder) { if (localOrder == dbOrder) localOrder = null }
-        val shown = localOrder?.let { local -> local.filter { it in groupsById } + dbOrder.filter { it !in local } } ?: dbOrder
-        val currentShown by rememberUpdatedState(shown)
-        val currentDbOrder by rememberUpdatedState(dbOrder)
+    /** Saves, even if you leave the page straight after the tap. */
+    fun save(act: suspend () -> Unit) { scope.launch { withContext(NonCancellable) { act() } } }
 
-        fun handleDrag(dy: Float) {
-            val key = dragKey ?: return
-            val order = localOrder ?: return
-            dragOffset += dy
-            val visible = listState.layoutInfo.visibleItemsInfo
-            val info = visible.firstOrNull { it.key == key } ?: return
-            val top = info.offset + dragOffset
-            val bottom = top + info.size
-            val idx = order.indexOf(key)
-            if (dy > 0 && idx in 0 until order.lastIndex) {
-                val next = visible.firstOrNull { it.key == order[idx + 1] }
-                if (next != null && bottom > next.offset + next.size / 2f) {
-                    localOrder = order.toMutableList().apply { add(idx + 1, removeAt(idx)) }
-                    dragOffset -= (next.offset + next.size) - (info.offset + info.size)
-                }
-            } else if (dy < 0 && idx > 0) {
-                val prev = visible.firstOrNull { it.key == order[idx - 1] }
-                if (prev != null && top < prev.offset + prev.size / 2f) {
-                    localOrder = order.toMutableList().apply { add(idx - 1, removeAt(idx)) }
-                    dragOffset += info.offset - prev.offset
-                }
-            }
-            // Auto-scroll when dragging near the top or bottom edge.
-            val li = listState.layoutInfo
-            if (dy > 0 && bottom > li.viewportEndOffset - 160) dragOffset += listState.dispatchRawDelta(24f)
-            if (dy < 0 && top < li.viewportStartOffset + 160) dragOffset += listState.dispatchRawDelta(-24f)
-        }
+    val acts = WorkoutActs(
+        addSet = { es -> save { Actions.addRound(workoutId, es.map { it.order }) } },
+        swap = { pickerFor = PickerTarget.Swap(it.order, it.exercise.id) },
+        remove = { save { Actions.removeExercise(workoutId, it.order) } },
+        takeOut = { save { Actions.setSuperset(workoutId, listOf(it.id), "") } },
+        split = { b -> save { Actions.setSuperset(workoutId, b.ids, "") } },
+        later = { b -> save { Actions.reorderExercises(workoutId, WorkoutFlow.doLater(blocks, b.id)) } },
+        plates = { platesFor = it },
+        history = { nav.go(Screen.ExerciseDetail(it.exercise.id)) },
+        pickRest = { restPickerFor = it },
+    )
 
-        fun endDrag() {
-            val final = localOrder
-            dragKey = null
-            dragOffset = 0f
-            if (final != null && final != currentDbOrder) {
-                scope.launch { withContext(NonCancellable) { Actions.reorderExercises(workoutId, final) } }
-            } else {
-                localOrder = null
-            }
-        }
-
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            state = listState,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                val done = sets.count { it.completed }
-                val progress by animateFloatAsState(if (sets.isEmpty()) 0f else done.toFloat() / sets.size, tween(500), label = "progress")
-                Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                        Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
-                    }
-                    HGap(10)
-                    Text("$done/${sets.size} sets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            // The exercise you're on: the one you're resting in (until just after the buzzer),
-            // otherwise the first with a set still to do. It's the bright card.
-            val restingIn = (rest?.setId ?: finished?.takeIf { now - it.at < 2_500 }?.setId)?.let { sid ->
-                shown.firstOrNull { gid -> groupsById.getValue(gid).any { it.id == sid } }
-            }
-            val currentGroup = restingIn ?: shown.firstOrNull { gid -> groupsById.getValue(gid).any { !it.completed } }
-            // Supersets: exercises sharing a letter are done back to back, resting after the round.
-            val letterOf = shown.associateWith { gid -> groupsById.getValue(gid).first().superset }
-            fun members(letter: String) = shown.filter { letterOf[it] == letter }
-            fun firstOpen(gid: Long) = groupsById.getValue(gid).sortedBy { it.setIndex }.firstOrNull { !it.completed }
-            val currentLetter = currentGroup?.let { letterOf[it] }.orEmpty()
-            // Just after the buzzer: the set to do next (the first exercise of the round in a superset).
-            val buzzNextId = finished?.takeIf { now - it.at < 6_000 }?.setId?.let { sid ->
-                val gid = shown.firstOrNull { g -> groupsById.getValue(g).any { it.id == sid } } ?: return@let null
-                val letter = letterOf[gid].orEmpty()
-                val pool = if (letter.isEmpty()) listOf(gid) else members(letter)
-                if (letter.isEmpty()) {
-                    val own = groupsById.getValue(gid).sortedBy { it.setIndex }
-                    own.drop(own.indexOfFirst { it.id == sid } + 1).firstOrNull { !it.completed }?.id
-                } else Rounds.next(pool.map { firstOpen(it) != null }, pool.indexOf(gid))?.let { firstOpen(pool[it])?.id }
-            }
-            val highlightSet = supersetNext ?: buzzNextId
-            items(shown, key = { it }) { groupId ->
-                val groupSets = groupsById.getValue(groupId)
-                val ids = groupSets.map { it.id }
-                // Folds once its last rest (and the buzzer) is over, so the shot clock stays in view.
-                val allDone = groupSets.isNotEmpty() && groupSets.all { it.completed } &&
-                    rest?.setId?.let { it in ids } != true &&
-                    finished?.let { f -> f.setId?.let { it in ids } == true && now - f.at < 2_500 } != true
-                // While resting, everything but the exercise you're on steps back.
-                val letter = letterOf[groupId].orEmpty()
-                val mates = if (letter.isEmpty()) emptyList() else members(letter)
-                val bright = groupId == currentGroup || (currentLetter.isNotEmpty() && letter == currentLetter)
-                val openMates = mates.map { firstOpen(it) != null }
-                val lastOfRound = mates.isEmpty() || Rounds.restsAfter(openMates, mates.indexOf(groupId))
-                val dim by animateFloatAsState(if (rest != null && !bright) 0.45f else 1f, tween(400), label = "dim")
-                val order = groupSets.first().exerciseOrder
-                val ex = allExercises[groupSets.first().exerciseId]
-                val dragging = dragKey == groupId
-                val itemModifier = if (dragging) {
-                    Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset; shadowElevation = 24f; scaleX = 1.02f; scaleY = 1.02f }
-                } else if (Motion.animateLists) {
-                    Modifier.animateItem()
-                } else {
-                    Modifier
-                }
-                if (ex != null && allDone && groupId !in reopened && dragKey == null) Box(itemModifier.alpha(dim)) {
-                    FoldedExercise(ex, groupSets, previous[ex.id].orEmpty()) { reopened += groupId }
-                } else if (ex != null) Box(itemModifier.alpha(dim)) {
-                    ExerciseBlock(
-                        dragHandle = Modifier.pointerInput(groupId) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = { dragKey = groupId; dragOffset = 0f; localOrder = currentShown },
-                                onDrag = { change, amount -> change.consume(); handleDrag(amount.y) },
-                                onDragEnd = { endDrag() },
-                                onDragCancel = { endDrag() },
-                            )
-                        },
-                        exercise = ex,
-                        sets = groupSets.sortedBy { it.setIndex },
-                        previous = previous[ex.id].orEmpty(),
-                        prBest = bestBefore[ex.id] ?: 0.0,
-                        formE1rm = formE1rm[ex.id],
-                        rest = rest,
-                        finished = finished,
-                        highlight = bright,
-                        superset = letter,
-                        partners = mates.filter { it != groupId }.mapNotNull { allExercises[groupsById.getValue(it).first().exerciseId]?.name },
-                        restAfter = lastOfRound,
-                        highlightSet = highlightSet,
-                        // Going round: the next exercise in the superset, then the first one again.
-                        roundNextLabel = if (mates.isEmpty()) null else Rounds.next(openMates, mates.indexOf(groupId))?.let { firstOpen(mates[it]) }
-                            ?.let { s -> "${allExercises[s.exerciseId]?.name ?: "…"} · set ${s.setIndex + 1}" },
-                        // Timed sets run on into the next one by themselves, unless a partner's turn comes first.
-                        runsOn = mates.none { it != groupId && firstOpen(it) != null },
-                        now = now,
-                        onAddSet = { scope.launch { Actions.addSet(workoutId, order) } },
-                        onSwap = { pickerFor = PickerTarget.Swap(order, ex.id) },
-                        onRemove = { scope.launch { Actions.removeExercise(workoutId, order) } },
-                        onMove = { delta -> scope.launch { Actions.moveExercise(workoutId, order, delta) } },
-                        onPlates = { weight -> plateTarget = ex to weight },
-                        onHistory = { nav.go(Screen.ExerciseDetail(ex.id)) },
-                        onOpenTimer = { showTimer = true },
-                        onPickRest = { restPickerFor = ex },
-                    )
-                }
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigButton("+ Add exercise", onClick = { pickerFor = PickerTarget.Add }, secondary = true)
-                    BigButton("Finish workout", onClick = { showFinish = true })
-                    DangerTextButton("Discard workout") { showDiscard = true }
-                }
+    // For the dock: what comes after this rest (or after the countdown that's on), and the set just done.
+    val runningId = rest?.takeIf { it.midSet }?.setId
+    val next = remember(entries, runningId) {
+        val then = if (runningId == null) blocks else WorkoutFlow.blocks(entries.map { e -> e.group.copy(done = e.sets.map { it.completed || it.id == runningId }) })
+        WorkoutFlow.current(then)?.let { b ->
+            WorkoutFlow.next(b)?.let { t ->
+                val e = byId.getValue(t.groupId)
+                val label = if (b.isRound) "Round ${t.round + 1}" else if (e.sets[t.round].isWarmup) "Warm-up" else "Set ${e.labels[t.round]}"
+                NextUp(e.name, label + e.plan(t.round).let { if (it.isEmpty()) "" else ": $it" })
             }
         }
     }
-    // Rest over: the screen edge glows bronze for a moment, with the horn and a long buzz.
-    BuzzerGlow(finished)
+    val lastTicked = remember(entries) {
+        sets.filter { it.completed && it.completedAt != null }.maxByOrNull { it.completedAt!! }
+            ?.takeIf { it.rpe == null && !it.isWarmup }
+            ?.let { s -> entryOf(s.id)?.takeIf { it.type == ExerciseType.WEIGHT_REPS || it.type == ExerciseType.BODYWEIGHT }?.let { e -> ToRate("${e.name}, set ${e.labels[e.sets.indexOfFirst { it.id == s.id }]}", s) } }
+    }
+
+    val w = workout
+    val ready = w != null && past != null
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            // The dock rides above the keyboard, so the clock stays in view while you type.
+            Modifier.imePadding(),
+            topBar = {
+                Column {
+                    TopAppBar(
+                        title = {
+                            Column {
+                                Text(w?.name ?: "Workout", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (w != null) Elapsed(w, sets.filter { it.completed }.sumOf { setVolume(known?.get(it.exerciseId)?.type ?: ExerciseType.WEIGHT_REPS, it) }, entries.count { it.record != null })
+                            }
+                        },
+                        navigationIcon = { BackButton { nav.back() } },
+                    )
+                    if (ready) Progress(sets.count { it.completed }, sets.size)
+                }
+            },
+            bottomBar = {
+                if (ready) WorkoutDock(rest, finished, entryOf(rest?.setId)?.name, next, lastTicked, onTimer = { showTimer = true }, onFinish = { showFinish = true })
+            },
+        ) { padding ->
+            if (!ready) return@Scaffold
+            // Long-press and drag puts what's still to do in another order.
+            val open = blocks.filter { !it.finished || it.id == top?.id }.let { o -> listOfNotNull(top) + o.filter { it.id != top?.id } }
+            val drag = rememberBlockDrag(listState, open.map { it.id }) { order -> save { Actions.reorderExercises(workoutId, WorkoutFlow.reorder(blocks, order)) } }
+            val inOrder = drag.order(open.map { it.id }).mapNotNull { id -> open.firstOrNull { it.id == id } }
+            val done = blocks.filter { it.finished && it.id != top?.id }
+
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding),
+                state = listState,
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (top == null) item(key = "all-done") { NothingLeft(empty = entries.isEmpty()) }
+                @Composable
+                fun Open(b: WorkoutFlow.Block, moving: Modifier) = Box(moving) {
+                    val handle = drag.handle(b.id)
+                    if (b.id == top?.id) BlockCard(b, of(b), active = true, runningId, canWait = open.size > 1, acts, handle)
+                    else WaitingRow(
+                        b, of(b), open = opened == b.id,
+                        together = top?.takeIf { !it.finished }?.let { t -> if (t.isRound) "Add to this round" else "Do with ${of(t).single().name}" },
+                        handle, onTap = { opened = if (opened == b.id) null else b.id },
+                        onNow = { opened = null; save { Actions.reorderExercises(workoutId, WorkoutFlow.doNow(blocks, b.id)) } },
+                        onTogether = {
+                            opened = null
+                            top?.let { t ->
+                                val letter = t.groups.first().letter.ifEmpty { WorkoutFlow.freeLetter(entries.map { it.letter }) }
+                                save { Actions.setSuperset(workoutId, t.ids + b.ids, letter, WorkoutFlow.joined(blocks, t, b)) }
+                            }
+                        },
+                    )
+                }
+                // One run of items, heading included, so a card being dragged past the heading stays the same card.
+                val rows: List<WorkoutFlow.Block?> = if (top == null || inOrder.size < 2) inOrder else listOf(inOrder.first(), null) + inOrder.drop(1)
+                items(rows, key = { it?.id ?: "Up next" }) { b -> if (b == null) Heading("Up next") else Open(b, drag.moving(b.id, this)) }
+                if (done.isNotEmpty()) item(key = "Done") { Heading("Done") }
+                items(done, key = { it.id }) { b ->
+                    Box(drag.moving(b.id, this)) {
+                        if (b.id in reopened) BlockCard(b, of(b), active = false, runningId, canWait = false, acts) { reopened -= b.id }
+                        else DoneRow(b, of(b)) { reopened += b.id }
+                    }
+                }
+                item(key = "end") {
+                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BigButton("+ Add exercise", onClick = { pickerFor = PickerTarget.Add }, secondary = true)
+                        // While the clock is on, the dock has no room for Finish.
+                        if (rest != null) BigButton("Finish workout", onClick = { showFinish = true }, secondary = true)
+                        DangerTextButton("Discard workout") { showDiscard = true }
+                    }
+                }
+            }
+        }
+        // Rest over: the screen edge glows bronze for a moment, with the horn and a long buzz.
+        BuzzerGlow(finished)
     }
 
     when (val p = pickerFor) {
         PickerTarget.Add -> ExercisePickerDialog(
             title = "Add exercise",
+            pinned = rememberBlock()?.worthAdding().orEmpty(),
             onDismiss = { pickerFor = null },
-            onPick = { e -> pickerFor = null; scope.launch { Actions.addExercise(workoutId, e) } },
+            onPick = { e -> pickerFor = null; save { Actions.addExercise(workoutId, e) } },
         )
         is PickerTarget.Swap -> SwapDialog(
             exerciseId = p.exerciseId,
             onDismiss = { pickerFor = null },
-            onPick = { e -> pickerFor = null; scope.launch { Actions.swapExercise(workoutId, p.order, e.id) } },
+            onPick = { e -> pickerFor = null; save { Actions.swapExercise(workoutId, p.order, e.id) } },
         )
         null -> {}
     }
 
-    plateTarget?.let { (ex, weight) ->
-        PlateCalcDialog(initialWeight = weight, initialBarId = ex.barId, onDismiss = { plateTarget = null })
-    }
-    if (showTimer) RestTimerDialog(onDismiss = { showTimer = false })
+    platesFor?.let { e -> PlateCalcDialog(initialWeight = e.nextKg ?: e.sets.lastOrNull { it.weightKg != null }?.weightKg, initialBarId = e.exercise.barId, onDismiss = { platesFor = null }) }
+    if (showTimer) RestTimerDialog(next, onDismiss = { showTimer = false })
     restPickerFor?.let { ex -> RestPickerDialog(ex, onDismiss = { restPickerFor = null }) }
 
     if (showFinish) {
@@ -421,238 +297,106 @@ private sealed interface PickerTarget {
     data class Swap(val order: Int, val exerciseId: Long) : PickerTarget
 }
 
-/** Header pill: live countdown while resting, otherwise a clock to start a timer by hand. */
+/** "8:49 · 480 kg lifted", and a small trophy once something is a record. */
 @Composable
-private fun RestPill(rest: RestTimer.State?, now: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val m = modifier.heightIn(min = 52.dp).testTag("restPill")
-    if (rest != null) {
-        // Counting: the time left, bold, in the bronze-tinted container (WORK or rest).
-        val left = (rest.leftMs(now) + 999) / 1000
-        FilledTonalButton(onClick = onClick, modifier = m) {
-            Text("${rest.phase()} ${fmtClock(left)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
-    } else {
-        OutlinedButton(onClick = onClick, modifier = m) { Text("⏱ Rest timer", style = MaterialTheme.typography.titleMedium) }
+private fun Elapsed(w: Workout, lifted: Double, records: Int) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(500) } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Muted(fmtClock((now - w.startedAt) / 1000) + if (lifted > 0) " · ${fmtVolume(lifted)} lifted" else "")
+        if (records > 0) { HGap(8); Trophy(); if (records > 1) { HGap(3); FinePrint("$records") } }
     }
 }
 
 @Composable
-private fun ExerciseBlock(
-    dragHandle: Modifier,
-    exercise: Exercise,
-    sets: List<WorkoutSet>,
-    previous: List<WorkoutSet>,
-    prBest: Double,
-    formE1rm: Double?,
-    rest: RestTimer.State?,
-    finished: RestTimer.Finished?,
-    highlight: Boolean,
-    superset: String,
-    partners: List<String>,
-    restAfter: Boolean,
-    highlightSet: Long?,
-    roundNextLabel: String?,
-    runsOn: Boolean,
-    now: Long,
-    onAddSet: () -> Unit,
-    onSwap: () -> Unit,
-    onRemove: () -> Unit,
-    onMove: (Int) -> Unit,
-    onPlates: (Double?) -> Unit,
-    onHistory: () -> Unit,
-    onOpenTimer: () -> Unit,
-    onPickRest: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    val primary = MaterialTheme.colorScheme.primary
-    val shape = MaterialTheme.shapes.medium
-    Column(
-        Modifier.fillMaxWidth()
-            .bentoSurface(if (highlight) primary else glowFor(exercise.name), glowAlpha = if (highlight) 0.20f else 0.10f)
-            .then(if (highlight) Modifier.border(1.dp, primary.copy(alpha = 0.25f), shape) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 14.dp),
-    ) {
-        // Long-press anywhere on this header row to pick the exercise up and drag it.
-        Row(dragHandle.testTag("exerciseHeader"), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "≡",
-                Modifier.padding(end = 8.dp),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(Modifier.weight(1f).clickable { menu = true }) {
-                Text(
-                    exercise.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = if (highlight) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                )
-                val working = sets.count { !it.isWarmup }
-                val warmupOnly = sets.isNotEmpty() && sets.all { it.isWarmup }
-                Text(
-                    (if (warmupOnly) "Warm-up · ${sets.size} sets" else "$working sets") +
-                        if (restAfter && exercise.restSeconds > 0) " · rest ${fmtClock(exercise.restSeconds.toLong())}" else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // The full target (e.g. "8-10/side · 40 kg") once here; rows only have room for the short part.
-                sets.map { it.target.trim() }.filter { it.isNotEmpty() }.distinct().singleOrNull()?.let { t ->
-                    Text("Target $t", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
-                }
-                if (superset.isNotEmpty()) Text(
-                    "Superset $superset" + if (partners.isNotEmpty()) " · with ${partners.joinToString()}" else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Box {
-                TextButton(onClick = { menu = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Swap exercise") }, onClick = { menu = false; onSwap() })
-                    if (exercise.type == ExerciseType.WEIGHT_REPS || exercise.barId != null) {
-                        DropdownMenuItem(
-                            text = { Text("Plate calculator") },
-                            onClick = { menu = false; onPlates(sets.lastOrNull { it.weightKg != null }?.weightKg ?: previous.firstOrNull()?.weightKg) },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Rest timer: ${if (exercise.restSeconds > 0) fmtClock(exercise.restSeconds.toLong()) else "off"}") },
-                        onClick = { menu = false; onPickRest() },
-                    )
-                    DropdownMenuItem(text = { Text("History & PRs") }, onClick = { menu = false; onHistory() })
-                    DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; onMove(-1) })
-                    DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; onMove(1) })
-                    DropdownMenuItem(text = { Text("Remove exercise") }, onClick = { menu = false; onRemove() })
-                }
-            }
+private fun Progress(done: Int, all: Int) {
+    val share by animateFloatAsState(if (all == 0) 0f else done.toFloat() / all, tween(450), label = "progress")
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+            Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
         }
-        // Suggested load from your recent effort ratings: reps from the plan, aiming for RPE 8.
-        if (formE1rm != null) {
-            val reps = sets.firstOrNull { !it.isWarmup && !it.completed }?.let { s ->
-                targetPlaceholder(s.target).toDoubleOrNull()?.toInt()
-            } ?: previous.firstOrNull()?.reps
-            val load = reps?.let { Strength.suggestedLoad(formE1rm, it, 8.0) }
-            if (reps != null && load != null && load > 0) {
-                Text(
-                    "Suggested: ${Calc.fmt(load)} kg × $reps @ 8",
-                    Modifier.padding(start = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Gap(4)
-        // Column headings (Strong-style).
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            HeaderCell("SET", SetCol)
-            Text(
-                "PREVIOUS", Modifier.weight(1f).padding(start = 4.dp),
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val (first, second) = fieldLabels(exercise.type)
-            HeaderCell(first, KgCol)
-            Spacer(Modifier.width(ColGap))
-            HeaderCell(second, SecondCol)
-            Spacer(Modifier.width(ColGap))
-            Spacer(Modifier.width(CheckCol))
-        }
-        var workingNumber = 0
-        var workingIndex = 0
-        // Just after the buzzer, the next set to do is outlined for a few seconds.
-        val labels = run {
-            var n = 0
-            sets.map { s -> if (s.isWarmup) "W" else { n++; if (s.kind.isNotEmpty()) "$n${s.kind}" else "$n" } }
-        }
-        sets.forEachIndexed { i, s ->
-            val label = if (s.isWarmup) "W" else { workingNumber++; if (s.kind.isNotEmpty()) "$workingNumber${s.kind}" else "$workingNumber" }
-            // Warm-ups aren't matched against last session's working sets.
-            val prev = if (s.isWarmup) null else (previous.getOrNull(workingIndex) ?: previous.lastOrNull())
-            if (!s.isWarmup) workingIndex++
-            val above = sets.getOrNull(i - 1)
-            key(s.id) {
-                SetRow(
-                    exercise, s, label, prev, above, prBest, isNext = s.id == highlightSet, restAfter = restAfter,
-                    followers = if (runsOn) sets.drop(i + 1).filter { !it.completed } else emptyList(),
-                )
-                // Optional effort, asked right after ticking a working set; gone once you move on.
-                val askRpe = s.completed && s.rpe == null && !s.isWarmup &&
-                    (exercise.type == ExerciseType.WEIGHT_REPS || exercise.type == ExerciseType.BODYWEIGHT) &&
-                    sets.getOrNull(i + 1)?.completed != true &&
-                    now - (s.completedAt ?: 0L) < 10 * 60_000L
-                if (askRpe) RpePrompt(s)
-                // In a superset, only the last exercise of the round rests; a hold shows its own countdown anywhere.
-                if (rest?.setId == s.id || finished?.takeIf { now - it.at < 2_000 }?.setId == s.id || (restAfter && exercise.restSeconds > 0)) {
-                    // What comes after this rest, for the shot clock and the buzzer.
-                    val nextIdx = (i + 1 until sets.size).firstOrNull { !sets[it].completed }
-                    val nextLabel = nextIdx?.let { j ->
-                        val n = sets[j]
-                        val kg = (n.weightKg ?: s.weightKg)?.let { Calc.fmt(it) }
-                        val reps = n.reps ?: s.reps ?: targetPlaceholder(n.target).toIntOrNull()
-                        "Set ${labels[j]}" + if (exercise.type == ExerciseType.WEIGHT_REPS && kg != null && reps != null) " · $kg kg × $reps" else ""
-                    }
-                    RestDivider(exercise, s, rest, finished, now, roundNextLabel ?: nextLabel, onActiveClick = onOpenTimer, onPlannedClick = onPickRest)
-                }
-            }
-        }
-        TextButton(onClick = onAddSet, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("+ Add set") }
+        HGap(10)
+        FinePrint("$done/$all sets")
     }
 }
 
-/** A finished exercise, folded to one line: what you did and how it compares with last time. */
 @Composable
-private fun FoldedExercise(exercise: Exercise, sets: List<WorkoutSet>, previous: List<WorkoutSet>, onOpen: () -> Unit) {
-    val bodyKg = LocalBodyKg.current
-    val type = exercise.type
-    val working = sets.filter { !it.isWarmup }
-    val top = working.maxByOrNull { setScore(type, it, bodyKg) }
-    val prevTop = previous.filter { !it.isWarmup }.maxByOrNull { setScore(type, it, bodyKg) }
-    val change = when {
-        top == null || prevTop == null -> null
-        type == ExerciseType.WEIGHT_REPS && (top.weightKg ?: 0.0) > (prevTop.weightKg ?: 0.0) -> "▲ ${Calc.fmt(Calc.round2((top.weightKg ?: 0.0) - (prevTop.weightKg ?: 0.0)))} kg on last time"
-        setScore(type, top, bodyKg) > setScore(type, prevTop, bodyKg) + 1e-9 -> "▲ on last time"
-        setScore(type, top, bodyKg) < setScore(type, prevTop, bodyKg) - 1e-9 -> "lighter than last time"
-        else -> "same as last time"
+private fun Heading(text: String) = FinePrint(text, Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp))
+
+@Composable
+private fun NothingLeft(empty: Boolean) = Column(Modifier.fillMaxWidth().bentoSurface(MaterialTheme.colorScheme.primary).padding(16.dp)) {
+    Text(if (empty) "Nothing here yet" else "Every set done", style = MaterialTheme.typography.titleLarge)
+    FinePrint(if (empty) "Add your first exercise below." else "Tap Finish when you're ready.")
+}
+
+/** Long-press and drag to reorder. The new order shows while you drag and is saved when you let go. */
+private class BlockDrag(private val list: LazyListState, private val saved: () -> List<Long>, private val onDrop: (List<Long>) -> Unit) {
+    private var key by mutableStateOf<Long?>(null)
+    private var offset by mutableFloatStateOf(0f)
+    private var local by mutableStateOf<List<Long>?>(null)
+
+    fun order(ids: List<Long>): List<Long> = local?.let { l -> l.filter { it in ids } + ids.filter { it !in l } } ?: ids
+
+    /** The saved order has changed: from here on it's the one shown. */
+    fun caughtUp() { if (key == null) local = null }
+
+    fun handle(id: Long): Modifier = Modifier.pointerInput(id) {
+        detectDragGesturesAfterLongPress(
+            onDragStart = { key = id; offset = 0f; local = saved() },
+            onDrag = { change, amount -> change.consume(); drag(amount.y) },
+            onDragEnd = { drop() },
+            onDragCancel = { drop() },
+        )
     }
-    val primary = MaterialTheme.colorScheme.primary
-    Row(
-        Modifier.fillMaxWidth().bentoSurface(glowFor(exercise.name), onOpen, glowAlpha = 0.08f).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(exercise.name, style = MaterialTheme.typography.titleMedium)
-            Row {
-                Text(
-                    (if (working.isEmpty()) "Warm-up · ${sets.size} sets" else "${working.size} sets") + (top?.let { " · best ${describeSet(type, it)}" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                change?.let {
-                    Text(" · $it", style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("▲")) primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+
+    /** The one being dragged floats above the others; the rest glide to their places. */
+    fun moving(id: Long, scope: LazyItemScope): Modifier = when {
+        key == id -> Modifier.zIndex(1f).graphicsLayer { translationY = offset; shadowElevation = 24f; scaleX = 1.02f; scaleY = 1.02f }
+        Motion.animateLists -> with(scope) { Modifier.animateItem(fadeInSpec = tween(240), placementSpec = tween(420), fadeOutSpec = tween(160)) }
+        else -> Modifier
+    }
+
+    private fun drag(dy: Float) {
+        val id = key ?: return
+        val order = local ?: return
+        offset += dy
+        val visible = list.layoutInfo.visibleItemsInfo
+        val info = visible.firstOrNull { it.key == id } ?: return
+        val top = info.offset + offset
+        val bottom = top + info.size
+        val at = order.indexOf(id)
+        if (dy > 0 && at in 0 until order.lastIndex) {
+            val next = visible.firstOrNull { it.key == order[at + 1] }
+            if (next != null && bottom > next.offset + next.size / 2f) {
+                local = order.toMutableList().apply { add(at + 1, removeAt(at)) }
+                offset -= (next.offset + next.size) - (info.offset + info.size)
+            }
+        } else if (dy < 0 && at > 0) {
+            val prev = visible.firstOrNull { it.key == order[at - 1] }
+            if (prev != null && top < prev.offset + prev.size / 2f) {
+                local = order.toMutableList().apply { add(at - 1, removeAt(at)) }
+                offset += info.offset - prev.offset
             }
         }
-        Canvas(Modifier.size(26.dp)) {
-            drawCircle(Color(0xFF332B1F))
-            val w = size.width
-            val path = androidx.compose.ui.graphics.Path().apply {
-                moveTo(w * 0.30f, w * 0.52f); lineTo(w * 0.45f, w * 0.66f); lineTo(w * 0.71f, w * 0.38f)
-            }
-            drawPath(path, primary, style = Stroke(w * 0.1f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-        }
+        // Scroll along when dragging near the top or bottom edge.
+        val li = list.layoutInfo
+        if (dy > 0 && bottom > li.viewportEndOffset - 160) offset += list.dispatchRawDelta(24f)
+        if (dy < 0 && top < li.viewportStartOffset + 160) offset += list.dispatchRawDelta(-24f)
+    }
+
+    private fun drop() {
+        val final = local
+        key = null
+        offset = 0f
+        if (final != null && final != saved()) onDrop(final) else local = null
     }
 }
 
-/**
- * Lets the UI test switch off list-item move animations: they start inside a layout pass, which
- * the Compose test clock can't handle (issuetracker.google.com/issues/325299275). Always on in the app.
- */
-object Motion {
-    /** Off in tests: animations keep Compose busy and make UI tests flaky. */
-    @Volatile var animateLists = true
-    /** When the current screen opened: cards only animate in just after that, never on scroll. */
-    @Volatile var openedAt = 0L
-    /** Cards animated since then, for a small stagger. */
-    @Volatile var risen = 0
-
-    fun screenOpened() { openedAt = android.os.SystemClock.uptimeMillis(); risen = 0 }
-    fun justOpened(windowMs: Long = 900): Boolean = animateLists && android.os.SystemClock.uptimeMillis() - openedAt < windowMs
+@Composable
+private fun rememberBlockDrag(list: LazyListState, ids: List<Long>, onDrop: (List<Long>) -> Unit): BlockDrag {
+    val saved by rememberUpdatedState(ids)
+    val dropped by rememberUpdatedState(onDrop)
+    val drag = remember(list) { BlockDrag(list, { saved }, { dropped(it) }) }
+    LaunchedEffect(ids) { drag.caughtUp() }
+    return drag
 }

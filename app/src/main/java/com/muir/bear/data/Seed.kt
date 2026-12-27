@@ -2,6 +2,7 @@ package com.muir.bear.data
 
 import androidx.room.withTransaction
 import com.muir.bear.data.ExerciseType.BODYWEIGHT
+import com.muir.bear.domain.ExerciseNames
 import com.muir.bear.data.ExerciseType.FLOORS
 import com.muir.bear.data.ExerciseType.LOAD_DISTANCE
 import com.muir.bear.data.ExerciseType.TIMED
@@ -58,8 +59,13 @@ object Settings {
     /** Today layout: order and on/off of cards (see domain/Dashboard). */
     const val DASH_LAYOUT = "dash_layout"
     const val DASH_TICKS = "dash_ticks"
-    /** Exercise ids for the Key lifts chart; empty = your two most-trained. */
-    const val DASH_LIFTS = "dash_lifts"
+    /** The block's main lifts: up to eight exercise ids (domain/MainLifts). The key is from when Today showed three "key lifts". */
+    const val MAIN_LIFTS = "dash_lifts"
+    /** Muscles being pushed this block, and the hard sets a week to reach (domain/WeekPlan). */
+    const val PUSH_MUSCLES = "push_muscles"
+    const val PUSH_SETS = "push_sets"
+    /** Sets waiting to go into the next workout you start: "exercise id:sets,…". */
+    const val NEXT_EXTRAS = "next_extras"
     /** "1" (default): turning the alarm off opens the morning check-ins. */
     const val MORNING_AFTER_ALARM = "morning_after_alarm"
     /** Daily supplement reminder times (see domain/SuppReminders). */
@@ -99,6 +105,10 @@ private data class SeedExercise(
     val alts: List<String> = emptyList(),
 )
 
+/**
+ * Rests to start from. Lifts get 90 s or more: a little more growth than with 60 s or less, and little
+ * left to gain past 90 (Singer et al., 2024). The heavy ones get 2 to 3 min, which strength needs.
+ */
 private val seedExercises = listOf(
     // Session 1: Athletic Lower
     SeedExercise("Trap Bar Deadlift", WEIGHT_REPS, Equipment.TRAP_BAR, bar = "Trap bar", rest = 180,
@@ -110,7 +120,7 @@ private val seedExercises = listOf(
         alts = listOf("DB Walking Lunge", "Farmer Carry")),
     SeedExercise("Step-Down Isometric", TIMED, rest = 60),
     SeedExercise("Stairmaster", FLOORS, rest = 60),
-    SeedExercise("Seated Calf Raise", WEIGHT_REPS, Equipment.MACHINE, rest = 60,
+    SeedExercise("Seated Calf Raise", WEIGHT_REPS, Equipment.MACHINE, rest = 90,
         alts = listOf("Single-Leg Calf Raise")),
     // Session 2: Push/Pull Upper
     SeedExercise("Dead Hang", TIMED, Equipment.PULLUP_BAR, rest = 60, alts = listOf("Farmer Hold")),
@@ -120,8 +130,8 @@ private val seedExercises = listOf(
         alts = listOf("Bench Press", "Push-Up")),
     SeedExercise("Row", WEIGHT_REPS, Equipment.CABLE, rest = 90, alts = listOf("DB Row")),
     SeedExercise("Overhead Press", WEIGHT_REPS, Equipment.DUMBBELL, rest = 120, alts = listOf("Pike Push-Up")),
-    SeedExercise("Face Pull", WEIGHT_REPS, Equipment.CABLE, rest = 60, alts = listOf("Band Face Pull", "Reverse Fly")),
-    SeedExercise("Cable Crossover", WEIGHT_REPS, Equipment.CABLE, rest = 60, alts = listOf("DB Fly", "Push-Up")),
+    SeedExercise("Face Pull", WEIGHT_REPS, Equipment.CABLE, rest = 90, alts = listOf("Band Face Pull", "Reverse Fly")),
+    SeedExercise("Cable Crossover", WEIGHT_REPS, Equipment.CABLE, rest = 90, alts = listOf("DB Fly", "Push-Up")),
     // Alternatives and general library
     SeedExercise("Romanian Deadlift", WEIGHT_REPS, Equipment.BARBELL, bar = "Olympic bar", rest = 150,
         alts = listOf("DB Romanian Deadlift")),
@@ -130,16 +140,16 @@ private val seedExercises = listOf(
     SeedExercise("DB Walking Lunge", WEIGHT_REPS, Equipment.DUMBBELL, rest = 90),
     SeedExercise("Farmer Carry", LOAD_DISTANCE, Equipment.DUMBBELL, rest = 90),
     SeedExercise("Farmer Hold", TIMED, Equipment.DUMBBELL, rest = 60),
-    SeedExercise("Single-Leg Calf Raise", WEIGHT_REPS, Equipment.DUMBBELL, rest = 60),
+    SeedExercise("Single-Leg Calf Raise", WEIGHT_REPS, Equipment.DUMBBELL, rest = 90),
     SeedExercise("Lat Pulldown", WEIGHT_REPS, Equipment.CABLE, rest = 90, alts = listOf("DB Row")),
     SeedExercise("DB Row", WEIGHT_REPS, "${Equipment.DUMBBELL},${Equipment.BENCH}", rest = 90),
     SeedExercise("Bench Press", WEIGHT_REPS, "${Equipment.BARBELL},${Equipment.BENCH}", bar = "Olympic bar", rest = 150,
         alts = listOf("Horizontal Press", "Push-Up")),
-    SeedExercise("Push-Up", BODYWEIGHT, rest = 60),
-    SeedExercise("Pike Push-Up", BODYWEIGHT, rest = 60),
-    SeedExercise("Band Face Pull", WEIGHT_REPS, Equipment.BAND, rest = 60),
-    SeedExercise("Reverse Fly", WEIGHT_REPS, Equipment.DUMBBELL, rest = 60),
-    SeedExercise("DB Fly", WEIGHT_REPS, "${Equipment.DUMBBELL},${Equipment.BENCH}", rest = 60),
+    SeedExercise("Push-Up", BODYWEIGHT, rest = 90),
+    SeedExercise("Pike Push-Up", BODYWEIGHT, rest = 90),
+    SeedExercise("Band Face Pull", WEIGHT_REPS, Equipment.BAND, rest = 90),
+    SeedExercise("Reverse Fly", WEIGHT_REPS, Equipment.DUMBBELL, rest = 90),
+    SeedExercise("DB Fly", WEIGHT_REPS, "${Equipment.DUMBBELL},${Equipment.BENCH}", rest = 90),
     SeedExercise("Back Squat", WEIGHT_REPS, Equipment.BARBELL, bar = "Olympic bar", rest = 180,
         alts = listOf("Goblet Squat")),
     SeedExercise("Front Squat", WEIGHT_REPS, Equipment.BARBELL, bar = "Olympic bar", rest = 180,
@@ -327,4 +337,27 @@ suspend fun addNewExercises(db: AppDatabase) {
         dao.insertExercise(Exercise(name = "Stairmaster", type = FLOORS, restSeconds = 60))
     }
     dao.putSetting(Setting("data_stairmaster", "1"))
+}
+
+/** Lifts that shipped with a 60 s rest until [raiseOldDefaults]. */
+private val restedOneMinute = listOf(
+    "Seated Calf Raise", "Face Pull", "Cable Crossover", "Single-Leg Calf Raise", "Push-Up", "Pike Push-Up", "Band Face Pull", "Reverse Fly", "DB Fly",
+)
+
+/**
+ * Once: starting values that went up reach phones that already have the old ones. The small lifts'
+ * rest goes from 60 to 90 s, unless it was changed; ones you made or a program brought stay as they
+ * are. The sessions a month go to the new target from the old one (7, or a step above).
+ */
+suspend fun raiseOldDefaults(db: AppDatabase) {
+    val dao = db.dao()
+    if (dao.setting("data_defaults_2026_12") != null) return
+    db.withTransaction {
+        val library = ExerciseNames.Index(dao.allExercises().filter { !it.isCustom })
+        restedOneMinute.mapNotNull(library::find).distinctBy { it.id }.filter { it.restSeconds == 60 }
+            .forEach { dao.updateExercise(it.copy(restSeconds = 90)) }
+        val target = Prefs.MONTHLY_SESSION_TARGET
+        if (dao.get(target) in 7 until target.default) dao.put(target, target.default)
+        dao.putSetting(Setting("data_defaults_2026_12", "1"))
+    }
 }

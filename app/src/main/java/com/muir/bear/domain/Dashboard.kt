@@ -3,12 +3,14 @@ package com.muir.bear.domain
 /**
  * What appears on Today, in what order. Stored as one setting string, e.g.
  * "readiness,next,ticks,-protein-chart,…": a leading "-" means hidden. Items added in later
- * versions appear automatically (shown, at the end) so an old saved layout never hides new features.
+ * versions appear automatically (shown, at the end, or beside the one they go with) so an old
+ * saved layout never hides new features.
  */
 object Dashboard {
     enum class Item(val id: String, val label: String) {
         READINESS("readiness", "Readiness"),
         NEXT("next", "Next session"),
+        LEFT("left", "Left this week"),
         TICKS("ticks", "Daily ticks"),
         SLEEP("sleep", "Sleep"),
         STEPS("steps", "Steps & NEAT"),
@@ -16,9 +18,9 @@ object Dashboard {
         CONDITIONING("conditioning", "Conditioning"),
         NIGGLES("niggles", "Niggles"),
         GEAR("gear", "Gear"),
-        LIFTS("lifts", "Key lifts"),
+        LIFTS("lifts", "Main lifts"),
         MONTH("month", "Sessions this month"),
-        LOAD("load", "Weekly load"),
+        LOAD("load", "Load this week"),
         WEEK("week", "This week"),
         BODYWEIGHT("bodyweight", "Bodyweight trend"),
         SLEEP_PERF("sleepperf", "Sleep vs performance"),
@@ -36,6 +38,9 @@ object Dashboard {
 
     /** Chips added after people could customise the row: shown unless switched off ("-fuel"). */
     private val addedLater = setOf(Tick.FUEL)
+
+    /** What a later item is shown under when a saved layout doesn't know it: its sets go into the next session. */
+    private val besides = mapOf(Item.LEFT to Item.NEXT)
 
     data class Entry(val item: Item, val shown: Boolean)
 
@@ -55,7 +60,10 @@ object Dashboard {
             val item = byId[token.removePrefix("-")] ?: continue
             if (seen.add(item)) out += Entry(item, !hidden)
         }
-        Item.entries.filter { it !in seen }.forEach { out += Entry(it, true) }
+        for (item in Item.entries.filter { it !in seen }) {
+            val beside = out.indexOfFirst { it.item == besides[item] }
+            out.add(if (beside >= 0) beside + 1 else out.size, Entry(item, true))
+        }
         return out
     }
 

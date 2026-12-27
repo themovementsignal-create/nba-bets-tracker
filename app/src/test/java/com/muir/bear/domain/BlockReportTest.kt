@@ -81,4 +81,32 @@ class BlockReportTest {
         assertTrue(r, r.contains("- Strength sessions: 0"))
         assertTrue(BlockReport.build(BlockReport.Input(start, start)).contains("(1 day, 0.1 weeks)"))
     }
+
+    @Test fun mainLiftsAndPushedMusclesLeadTheReview() {
+        val i = input().copy(
+            sessions = listOf(100.0, 102.0, 105.0, 107.0).mapIndexed { n, kg -> squat(start.plusDays(7L * n), kg, 8.0) },
+            mainLifts = listOf("Back Squat", "Bench Press"), push = listOf("quadriceps"), pushTarget = 8,
+        )
+        val h = BlockReport.highlights(i)
+        assertEquals(listOf("Back Squat", "Bench Press"), h.main.map { it.name })
+        assertEquals(LiftTrend.Verdict.UP, h.main[0].verdict)
+        assertEquals(7, h.main[0].pct)
+        assertTrue("one never done is still listed", h.main[1].points.isEmpty() && h.main[1].pct == null)
+        assertTrue("and none is listed twice", h.lifts.isEmpty())
+        assertEquals(BlockReport.Pushed("quadriceps", 1.0, 8), h.pushed.single())
+        val r = BlockReport.build(i)
+        assertTrue(r, r.contains("- Back Squat: 4 sessions, 1.0 a week, +7% (moved up)"))
+        assertTrue(r, r.contains("- Bench Press: not done"))
+        assertTrue(r, r.contains("in more than one session") && r.contains("(I average 1.0 strength sessions a week)"))
+        assertTrue(r, r.contains("Pushed this block, aiming for 8 a week: quadriceps (1.0)"))
+    }
+
+    @Test fun theNextBlockCanNameItsMainLiftsAndMuscles() {
+        val p = TemplateImport.parse(BlockReport.IMPORT_EXAMPLE)
+        assertEquals(listOf(true, false, false), p.templates.single().items.map { it.main })
+        assertEquals(listOf("lats", "hamstrings"), p.push)
+        assertEquals("abdominals", Muscles.named(" Abs "))
+        assertEquals("middle back", Muscles.named("Upper back"))
+        assertEquals(null, Muscles.named("wings"))
+    }
 }

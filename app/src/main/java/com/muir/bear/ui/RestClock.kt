@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.muir.bear.Graph
 import com.muir.bear.data.Exercise
 import com.muir.bear.data.WorkoutSet
@@ -95,166 +96,29 @@ internal fun BuzzerGlow(finished: RestTimer.Finished?) {
     }
 }
 
-/**
- * Between sets. Planned: a slim "1:30" pill. After the set above is ticked: a shot clock, with big
- * numbers, a draining bar and what's next; the last five seconds count in bronze. When it runs out,
- * the buzzer: a bronze "TIME" flash (with the horn and a long buzz from the timer service).
- */
-@Composable
-internal fun RestDivider(
-    exercise: Exercise,
-    set: WorkoutSet,
-    rest: RestTimer.State?,
-    finished: RestTimer.Finished?,
-    now: Long,
-    nextLabel: String?,
-    onActiveClick: () -> Unit,
-    onPlannedClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val activeRest = rest?.takeIf { it.setId == set.id }
-    val justBuzzed = finished?.takeIf { it.setId == set.id && now - it.at < 2_000 }
-    when {
-        activeRest != null -> ShotClock(activeRest, now, nextLabel, onActiveClick)
-        justBuzzed != null -> BuzzerFlash(justBuzzed, now, nextLabel)
-        // Planned rest isn't repeated between every set (it's in the exercise header and its menu):
-        // just a little air, so the list stays calm until a rest is actually running.
-        else -> Spacer(Modifier.fillMaxWidth().height(8.dp))
-    }
-}
-
-@Composable
-private fun ShotClock(r: RestTimer.State, now: Long, nextLabel: String?, onOpen: () -> Unit) {
-    val context = LocalContext.current
-    // Smooth ticking on the phone; in tests the screen's own 4-a-second clock is enough.
-    var frameNow by remember { mutableLongStateOf(now) }
-    if (Motion.animateLists) LaunchedEffect(r.endAt) { while (true) { withFrameMillis { }; frameNow = System.currentTimeMillis() } }
-    val t = maxOf(now, frameNow)
-    val remainingMs = r.leftMs(t)
-    val fraction = (remainingMs / (r.totalSeconds * 1000f)).coerceIn(0f, 1f)
-    val secs = (remainingMs + 999) / 1000
-    val hot = secs in 1..5
-    // Each of the last five seconds lands with a small pulse, like a shot clock running out.
-    val withinSecond = (remainingMs % 1000) / 1000f
-    val pulse = if (hot) 1f + 0.12f * withinSecond * withinSecond else 1f
-    val primary = MaterialTheme.colorScheme.primary
-    val shape = RoundedCornerShape(18.dp)
-    // Work (the "on" part of a timed set, or changing sides in one) is bronze-tinted with a bronze clock; rest stays dark.
-    val work = r.midSet
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            .clip(shape)
-            .background(if (work) primary.copy(alpha = 0.14f) else Color(0xFF141413))
-            .border(if (work) 1.5.dp else 1.dp, primary.copy(alpha = if (work) 0.9f else 0.25f), shape)
-            .clickable { onOpen() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                r.phase().uppercase(), Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold,
-                color = if (work) primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val upcoming = when {
-                r.switching -> "${fmtClock(r.sideSeconds.toLong())} on the other side"
-                r.work && r.side == 1 -> "then switch sides"
-                r.work && r.restSeconds > 0 -> "then rest ${fmtClock(r.restSeconds.toLong())}"
-                else -> nextLabel?.let { "Next: $it" }
-            }
-            upcoming?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
-        }
-        Text(
-            fmtClock(secs),
-            Modifier.align(Alignment.CenterHorizontally).graphicsLayer { scaleX = pulse; scaleY = pulse }.testTag("shotClock"),
-            style = MaterialTheme.typography.displayMedium.numerals(),
-            color = if (hot || work) primary else MaterialTheme.colorScheme.onSurface,
-        )
-        Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(primary))
-        }
-        Gap(12)
-        // Gym-floor sized: every action is a full-height button, not a small link.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val mod = Modifier.weight(1f).heightIn(min = 48.dp)
-            val pad = PaddingValues(horizontal = 4.dp)
-            if (!work) listOf("−15 s" to -15, "+30 s" to 30).forEach { (label, d) ->
-                OutlinedButton(onClick = { RestTimer.adjust(context, d) }, mod, contentPadding = pad) { Text(label, maxLines = 1) }
-            }
-            FilledTonalButton(onClick = { RestTimer.skip(context) }, mod, contentPadding = pad) { Text(if (r.work) "Done" else "Skip", maxLines = 1) }
-            if (work || r.upNext.isNotEmpty()) {
-                OutlinedButton(onClick = { RestTimer.stop(context) }, mod, contentPadding = pad) { Text("Stop", maxLines = 1) }
-            }
-        }
-    }
-}
-
-/** The buzzer: a bronze card that says it's time, then fades. */
-@Composable
-private fun BuzzerFlash(f: RestTimer.Finished, now: Long, nextLabel: String?) {
-    // Timed off the real clock: full for 1.1 s, then fades over 0.4 s.
-    var frameNow by remember { mutableLongStateOf(now) }
-    if (Motion.animateLists) LaunchedEffect(f.at) { while (true) { withFrameMillis { }; frameNow = System.currentTimeMillis() } }
-    val age = maxOf(now, frameNow) - f.at
-    if (age >= 1_500) return
-    val alpha = if (age < 1_100) 1f else 1f - (age - 1_100) / 400f
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).graphicsLayer { this.alpha = alpha }
-            .clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primary).padding(vertical = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("TIME", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = onPrimary, letterSpacing = 4.sp)
-        nextLabel?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = onPrimary) }
-    }
-}
-
 private val restPresets = listOf(30, 45, 60, 90, 120, 150, 180, 240, 300)
 
-/** Big rest timer: ring countdown with −15 / +15 / Skip, or presets to start one by hand. */
+/**
+ * The big timer. Running: the whole screen, a thin ring and numbers you can read from the floor.
+ * Otherwise: start one by hand, and choose what it sounds like.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RestTimerDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
+internal fun RestTimerDialog(next: NextUp? = null, onDismiss: () -> Unit) {
     val rest by RestTimer.state.collectAsState()
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(100) } }
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val gold = MaterialTheme.colorScheme.primary
-    Dialog(onDismissRequest = onDismiss) {
+    val r = rest
+    if (r != null) Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) { BigClock(r, next, onDismiss) }
+    else Dialog(onDismissRequest = onDismiss) {
+        val context = LocalContext.current
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(rest?.takeIf { it.midSet }?.phase() ?: "Rest timer", style = MaterialTheme.typography.titleLarge)
+                Text("Rest timer", style = MaterialTheme.typography.titleLarge)
                 Gap(16)
-                val r = rest
-                if (r != null) {
-                    val remainingMs = r.leftMs(now)
-                    val fraction = (remainingMs / (r.totalSeconds * 1000f)).coerceIn(0f, 1f)
-                    Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val stroke = 16.dp.toPx()
-                            val inset = stroke / 2
-                            val arcSize = Size(size.width - stroke, size.height - stroke)
-                            drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                            drawArc(gold, -90f, 360f * fraction, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(fmtClock((remainingMs + 999) / 1000), style = MaterialTheme.typography.displayLarge.numerals())
-                            Muted("of ${fmtClock(r.totalSeconds.toLong())}")
-                        }
-                    }
-                    Gap(20)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FilledTonalButton(onClick = { RestTimer.adjust(context, -15) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("−15s") }
-                        FilledTonalButton(onClick = { RestTimer.adjust(context, 15) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("+15s") }
-                    }
-                    Gap(12)
-                    BigButton(if (r.work) "Done" else "Skip", onClick = { RestTimer.skip(context); if (RestTimer.state.value == null) onDismiss() })
-                } else {
-                    Muted("No rest running. Start one:")
-                    Gap(12)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        restPresets.forEach { s ->
-                            OutlinedButton(onClick = { RestTimer.start(context, s, null) }) { Text(fmtClock(s.toLong())) }
-                        }
+                Muted("Start one:")
+                Gap(12)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    restPresets.forEach { s ->
+                        OutlinedButton(onClick = { RestTimer.start(context, s, null); onDismiss() }) { Text(fmtClock(s.toLong())) }
                     }
                 }
                 Gap(16)
@@ -283,6 +147,55 @@ fun RestTimerDialog(onDismiss: () -> Unit) {
     }
 }
 
+@Composable
+private fun BigClock(r: RestTimer.State, next: NextUp?, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(100) } }
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    val primary = MaterialTheme.colorScheme.primary
+    val left = r.leftMs(now)
+    val fraction = (left / (r.totalSeconds * 1000f)).coerceIn(0f, 1f)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            Box(Modifier.size(300.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val stroke = 5.dp.toPx()
+                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                    drawArc(track, 0f, 360f, false, Offset(stroke / 2, stroke / 2), arcSize, style = Stroke(stroke))
+                    drawArc(primary, -90f, 360f * fraction, false, Offset(stroke / 2, stroke / 2), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(r.phase(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        fmtClock((left + 999) / 1000), style = MaterialTheme.typography.displayLarge.numerals().copy(fontSize = 96.sp, lineHeight = 104.sp),
+                        color = if (r.midSet) primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                    Muted("of ${fmtClock(r.totalSeconds.toLong())}")
+                }
+            }
+            Gap(28)
+            next?.let {
+                Text(it.name, style = MaterialTheme.typography.titleLarge)
+                Muted(it.detail)
+            }
+            Gap(28)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!r.midSet) {
+                    OutlinedButton(onClick = { RestTimer.adjust(context, -15) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("−15 s") }
+                    OutlinedButton(onClick = { RestTimer.adjust(context, 30) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("+30 s") }
+                }
+                FilledTonalButton(
+                    onClick = { RestTimer.skip(context); if (RestTimer.state.value == null) onDismiss() },
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) { Text(if (r.work) "Done" else "Skip") }
+            }
+            Gap(12)
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Back to the workout") }
+        }
+    }
+}
+
 /** Choose the rest time after each set of an exercise (saved on the exercise). */
 @Composable
 internal fun RestPickerDialog(exercise: Exercise, onDismiss: () -> Unit) {
@@ -292,6 +205,7 @@ internal fun RestPickerDialog(exercise: Exercise, onDismiss: () -> Unit) {
         text = {
             Column {
                 Muted(exercise.name)
+                FinePrint("90 s or more suits most lifts, 2 to 3 min your heaviest.")
                 Gap(12)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     (listOf(0) + restPresets).forEach { s ->

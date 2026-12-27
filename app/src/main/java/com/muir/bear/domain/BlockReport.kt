@@ -44,6 +44,13 @@ object BlockReport {
         val proteinPerDay: List<Pair<LocalDate, Int>> = emptyList(),
         val proteinTarget: Int? = null,
         val sessionsPerMonthTarget: Int? = null,
+        /** The block's main lifts, by name. */
+        val mainLifts: List<String> = emptyList(),
+        /** Muscles being pushed (names from [Muscles.all]) and the hard sets a week aimed for. */
+        val push: List<String> = emptyList(),
+        val pushTarget: Int = WeekPlan.TARGET,
+        /** Each exercise's line over the period and whether it moved, by name ([LiftTrend.block]). Worked out from the set scores when it isn't here. */
+        val blocks: Map<String, LiftTrend.Block> = emptyMap(),
         /** Ends with a request for the next block and the JSON format Bear imports. */
         val askForNextBlock: Boolean = true,
     )
@@ -92,6 +99,20 @@ object BlockReport {
             appendLine()
         }
         appendLine()
+
+        // ---------- Main lifts ----------
+        if (i.mainLifts.isNotEmpty()) {
+            appendLine("## Main lifts")
+            appendLine("The few lifts this block is judged on. The change runs along the line through every session; \"no clear change\" means it's within that lift's usual ups and downs.")
+            for (l in highlights(i).main) {
+                val n = l.points.size
+                append("- ${l.name}: ").append(if (n == 0) "not done" else if (n == 1) "1 session" else "$n sessions")
+                if (n > 0 && weeks >= 2) append(", ${f1(n / weeks)} a week")
+                l.pct?.let { append(", ${signed(it)} (").append(moved(l.verdict)).append(")") }
+                appendLine()
+            }
+            appendLine()
+        }
 
         // ---------- Week by week ----------
         val weekStarts = generateSequence(Calc.mondayOf(i.start)) { it.plusWeeks(1) }.takeWhile { it <= i.end }.toList()
@@ -162,17 +183,13 @@ object BlockReport {
             }
 
             // ---------- Volume per muscle ----------
-            val volume = Insights.setsPerMuscle(
-                sessions.flatMap { s ->
-                    s.exercises.flatMap { e -> e.sets.map { Insights.SetForVolume(s.day.toEpochDay(), e.muscles, e.secondary, it.rpe, it.warmup) } }
-                },
-                i.start.toEpochDay(), i.end.toEpochDay(),
-            )
+            val volume = hardSets(sessions, i)
             if (volume.isNotEmpty()) {
                 appendLine("## Hard sets per muscle, average per week")
                 appendLine("A hard set is a working set at RPE 7+ (or with no RPE logged); a secondary muscle counts half.")
                 val perWeek = maxOf(weeks, 1.0)
                 appendLine(volume.entries.sortedByDescending { it.value }.joinToString(" · ") { "${it.key} ${f1(it.value / perWeek)}" })
+                if (i.push.isNotEmpty()) appendLine("Pushed this block, aiming for ${i.pushTarget} a week: " + i.push.joinToString(", ") { "$it (${f1((volume[it] ?: 0.0) / perWeek)})" })
                 appendLine()
             }
 
@@ -234,12 +251,16 @@ object BlockReport {
             appendLine("## For the next block")
             appendLine("Please review this block: what progressed, what stalled, how the volume and recovery look, and anything to change. Then suggest the next block.")
             appendLine()
+            append("What I'd like the plan to follow, from current research: the three or four main lifts that matter most in more than one session, so each comes up as near twice a week as my pace allows")
+            if (weeks >= 2 && sessions.isNotEmpty()) append(" (I average ${f1(sessions.size / weeks)} strength sessions a week)")
+            appendLine("; those lifts early in the session, with some sets at 80% of 1RM or more; 2 to 3 minutes' rest on them and about 90 seconds on smaller lifts.")
+            appendLine()
             appendLine("If you write the new program as JSON in this shape, I can import it straight into Bear (Train › Import templates):")
             appendLine()
             appendLine("```json")
             appendLine(IMPORT_EXAMPLE)
             appendLine("```")
-            appendLine("type is reps, time or distance; reps_min/reps_max, seconds or metres set the target; rest_s is the rest in seconds; warmup marks prep work; exercises sharing a superset letter are done back to back. Use exercise names from the report where they stay the same, so history carries over.")
+            appendLine("type is reps, time or distance; reps_min/reps_max, seconds or metres set the target; rest_s is the rest in seconds; warmup marks prep work; main marks the 6 to 8 lifts the block is judged on, so keep those in it throughout; push names two or three muscles to bring to 10 or more hard sets a week (${Muscles.all.joinToString(", ")}); exercises sharing a superset letter are done back to back. Use exercise names from the report where they stay the same, so history carries over.")
         }
     }.trimEnd() + "\n"
 
@@ -248,12 +269,23 @@ object BlockReport {
         val weeks: Double,
         val sessions: Int,
         val sessionsPerWeek: Double,
-        /** Biggest first-to-last change in an exercise's best set (needs 2+ sessions). */
+        /** Biggest rise in an exercise's best set over the period (needs 2+ sessions). */
         val bestGain: Pair<String, Int>?,
-        /** An exercise done 3+ times whose last best is no better than its first. */
+        /** An exercise done 3+ times that isn't rising. */
         val stalled: Pair<String, Int>?,
         val sleepHours: Double?,
+        /** Every exercise done 2+ times, most often first. Main lifts are in [main] instead. */
+        val lifts: List<LiftChange> = emptyList(),
+        /** The main lifts in your order, also the ones hardly done. */
+        val main: List<LiftChange> = emptyList(),
+        val pushed: List<Pushed> = emptyList(),
     )
+
+    /** [points]: day to best set. [pct]: along the line through them, null with fewer than two. [verdict]: see [LiftTrend.move]. */
+    data class LiftChange(val name: String, val points: List<Pair<Long, Double>>, val pct: Int?, val verdict: LiftTrend.Verdict)
+
+    /** A pushed muscle's hard sets a week over the period. */
+    data class Pushed(val muscle: String, val perWeek: Double, val target: Int)
 
     fun highlights(i: Input): Highlights {
         val days = ChronoUnit.DAYS.between(i.start, i.end) + 1
@@ -261,11 +293,18 @@ object BlockReport {
         val sessions = i.sessions.filter { it.day in i.start..i.end }.sortedBy { it.day }
         // Best working-set score per session, per exercise, in date order.
         val bests = linkedMapOf<String, MutableList<Double>>()
+        val daysOf = hashMapOf<String, MutableList<Long>>()
         for (s in sessions) for (e in s.exercises) {
             val b = e.sets.filter { !it.warmup }.maxOfOrNull { it.score }?.takeIf { it > 0 } ?: continue
             bests.getOrPut(e.name) { mutableListOf() } += b
+            daysOf.getOrPut(e.name) { mutableListOf() } += s.day.toEpochDay()
         }
-        val change = bests.filterValues { it.size >= 2 }.mapValues { (_, v) -> ((v.last() - v.first()) / v.first() * 100).roundToInt() }
+        fun change(name: String): LiftChange {
+            val (points, move) = i.blocks[name] ?: daysOf[name].orEmpty().zip(bests[name].orEmpty()).let { LiftTrend.Block(it, LiftTrend.move(it)) }
+            return LiftChange(name, points, move?.pct?.roundToInt(), move?.verdict ?: LiftTrend.Verdict.NEW)
+        }
+        val changes = bests.filterValues { it.size >= 2 }.keys.map(::change)
+        val change = changes.mapNotNull { c -> c.pct?.let { c.name to it } }.toMap()
         val gain = change.filterValues { it > 0 }.maxByOrNull { it.value }?.toPair()
         val stalled = bests.filter { (n, v) -> v.size >= 3 && (change[n] ?: 0) <= 0 }
             .maxByOrNull { it.value.size }?.let { it.key to it.value.size }
@@ -277,24 +316,43 @@ object BlockReport {
             bestGain = gain,
             stalled = stalled,
             sleepHours = sleep.takeIf { it.isNotEmpty() }?.average(),
+            lifts = changes.filter { it.pct != null && it.name !in i.mainLifts }.sortedByDescending { it.points.size },
+            main = i.mainLifts.map(::change),
+            pushed = i.push.map { m -> Pushed(m, (hardSets(sessions, i)[m] ?: 0.0) / maxOf(weeks, 1.0), i.pushTarget) },
         )
     }
 
     /** The template format TemplateImport reads ("bear-program/1"), as a short example. */
     const val IMPORT_EXAMPLE = """{
   "format": "bear-program/1",
-  "program": { "name": "Block 2", "weeks": 6, "notes": "Why the block is built this way" },
+  "program": { "name": "Block 2", "weeks": 6, "notes": "Why the block is built this way", "push": ["lats", "hamstrings"] },
   "routines": [
     {
       "name": "Session 1 · Lower",
       "exercises": [
-        { "order": 1, "name": "Back Squat", "type": "reps", "sets": 4, "reps_min": 4, "reps_max": 6, "load_kg": 100, "rest_s": 180, "progression": "+2.5 kg when all sets hit 6" },
+        { "order": 1, "name": "Back Squat", "type": "reps", "sets": 4, "reps_min": 4, "reps_max": 6, "load_kg": 100, "rest_s": 180, "main": true, "progression": "+2.5 kg when all sets hit 6" },
         { "order": 2, "name": "Copenhagen Plank", "type": "time", "sets": 3, "seconds": 30, "per_side": true, "rest_s": 60, "superset": "A" },
         { "order": 3, "name": "Assault Bike", "type": "time", "sets": 8, "seconds": 15, "rest_s": 45 }
       ]
     }
   ]
 }"""
+
+    private fun hardSets(sessions: List<Session>, i: Input): Map<String, Double> = Insights.setsPerMuscle(
+        sessions.flatMap { s -> s.exercises.flatMap { e -> e.sets.map { Insights.SetForVolume(s.day.toEpochDay(), e.muscles, e.secondary, it.rpe, it.warmup) } } },
+        i.start.toEpochDay(), i.end.toEpochDay(),
+    )
+
+    /** "+4%", "-2%", and plain "0%". */
+    fun signed(pct: Int): String = if (pct == 0) "0%" else "%+d%%".format(Locale.UK, pct)
+
+    /** What a main lift did over the block, in words. */
+    fun moved(v: LiftTrend.Verdict): String = when (v) {
+        LiftTrend.Verdict.UP -> "moved up"
+        LiftTrend.Verdict.DOWN -> "went down"
+        LiftTrend.Verdict.STEADY -> "no clear change"
+        LiftTrend.Verdict.NEW -> "too few sessions to say"
+    }
 
     /** Hard set for the week table: a working set at RPE 7+ or with no RPE. */
     private fun isHard(s: DoneSet) = !s.warmup && (s.rpe == null || s.rpe >= 7.0)

@@ -64,10 +64,9 @@ object ExerciseTidy {
                 )
                 if (moved.exerciseId != moved.altExerciseId && dao.alternatives(moved.exerciseId).none { it.id == moved.altExerciseId }) dao.insertAlt(moved)
             }
-            // The lifts you picked for the Today screen.
-            dao.setting(Settings.DASH_LIFTS)?.takeIf { it.isNotBlank() }?.let { picked ->
-                dao.putSetting(Setting(Settings.DASH_LIFTS, picked.split(",").map { if (it.trim() == "$goneId") "$keepId" else it.trim() }.distinct().joinToString(",")))
-            }
+            // Settings that name exercises: the main lifts, and sets waiting for the next workout.
+            dao.put(Prefs.MAIN_LIFTS, dao.get(Prefs.MAIN_LIFTS).map { if (it == goneId) keepId else it }.distinct())
+            dao.put(Prefs.NEXT_EXTRAS, dao.get(Prefs.NEXT_EXTRAS).map { if (it.exerciseId == goneId) it.copy(exerciseId = keepId) else it })
             dao.updateExercise(
                 keep.copy(
                     notes = keep.notes.ifBlank { gone.notes }, equipment = keep.equipment.ifBlank { gone.equipment }, barId = keep.barId ?: gone.barId,

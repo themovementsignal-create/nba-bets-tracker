@@ -72,6 +72,9 @@ object Insights {
     /** Days of history the model needs before its reading means much: four weeks to know what's usual. */
     const val BASELINE_DAYS = 28
 
+    /** The part worth drawing. Before there's a baseline, an average of a day or two is just that session, and shows as a spike. */
+    fun settled(days: List<LoadDay>): List<LoadDay> = days.drop(BASELINE_DAYS)
+
     /**
      * The days up to the start of [today]: what you carry into it. Form is always read this way (as
      * TrainingPeaks does), so a day that isn't over never looks like a rest day.
@@ -113,6 +116,16 @@ object Insights {
         null -> (BASELINE_DAYS - days.size).let { left ->
             if (left > 0) "Building a baseline: about $left more ${if (left == 1) "day" else "days"}" else "Building a baseline"
         }
+    }
+
+    /**
+     * Load in a usual week: the middle one of the last eight full weeks before [monday], so one holiday or
+     * one huge week doesn't move it. Null until there are three.
+     */
+    fun usualWeek(loads: List<Pair<Long, Double>>, monday: Long): Double? {
+        val first = loads.minOfOrNull { it.first } ?: return null
+        val weeks = (1L..8L).map { monday - 7 * it }.filter { it >= first - 6 }.map { w -> loads.filter { it.first in w..w + 6 }.sumOf { it.second } }
+        return if (weeks.size < 3) null else Readiness.median(weeks)?.takeIf { it > 0 }
     }
 
     // ---------- Sleep ----------

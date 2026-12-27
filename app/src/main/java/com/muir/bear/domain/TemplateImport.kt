@@ -11,7 +11,7 @@ import com.muir.bear.data.ExerciseType
  * Also the richer "bear-program/1" shape: {"program": {"name": …}, "routines": [{"name", "day",
  * "duration_min", "exercises": [{"order", "name", "type": reps|time|distance, "sets", "reps_min",
  * "reps_max", "seconds", "metres", "per_side", "load_kg", "rest_s", "warmup", "notes",
- * "progression"}]}]}. Load and "per side" go into the target text ("8-10/side · 16 kg").
+ * "progression", "main"}]}]}; "program" may also list muscles to "push". Load and "per side" go into the target text ("8-10/side · 16 kg").
  *
  * CSV, one row per exercise, with a header: `template,exercise,sets,reps,rest,type,superset,warmup,notes`.
  * Only template and exercise are needed; a blank template carries on the one above; "3x8-10" in
@@ -40,9 +40,12 @@ object TemplateImport {
         val notes: String = "",
         val superset: String = "",
         val warmup: Boolean = false,
+        /** One of the lifts the block is judged on ([MainLifts]). */
+        val main: Boolean = false,
     )
     data class Plan(val name: String, val notes: String, val items: List<Item>)
-    data class Parsed(val templates: List<Plan>, val problems: List<String>)
+    /** [push]: muscles the program wants pushed, as [Muscles.all] names them. */
+    data class Parsed(val templates: List<Plan>, val problems: List<String>, val push: List<String> = emptyList())
 
     fun parse(text: String): Parsed {
         val t = text.trimStart('﻿', ' ', '\n', '\r', '\t')
@@ -62,7 +65,9 @@ object TemplateImport {
             else -> emptyList()
         }
         // A program wrapper ("program": {"name": "Summer Block", …}) names the block in each template's notes.
-        val programName = ((root as? Map<*, *>)?.get("program") as? Map<*, *>)?.let { str(it["name"])?.trim() }
+        val program = (root as? Map<*, *>)?.get("program") as? Map<*, *>
+        val programName = program?.let { str(it["name"])?.trim() }
+        val push = (program?.get("push") as? List<*>).orEmpty().mapNotNull { m -> str(m)?.let(Muscles::named) }.distinct().take(WeekPlan.MOST_MUSCLES)
         val plans = list.mapIndexedNotNull { i, raw ->
             val m = raw as? Map<*, *> ?: run { problems += "Template ${i + 1}: not an object"; return@mapIndexedNotNull null }
             val name = str(m["name"] ?: m["title"] ?: m["template"])?.trim().orEmpty()
@@ -85,6 +90,7 @@ object TemplateImport {
                                 type = type(str(e["type"])),
                                 superset = superset(str(e["superset"] ?: e["group"])),
                                 warmup = yes(e["warmup"] ?: e["warm_up"]),
+                                main = yes(e["main"] ?: e["main_lift"]),
                                 notes = listOfNotNull(
                                     str(e["notes"])?.trim()?.takeIf { it.isNotEmpty() },
                                     str(e["progression"])?.trim()?.takeIf { it.isNotEmpty() }?.let { "Progression: $it" },
@@ -100,7 +106,7 @@ object TemplateImport {
             val notes = listOfNotNull(programName, str(m["day"])?.trim()?.takeIf { it.isNotEmpty() }, duration, str(m["notes"])?.trim()?.takeIf { it.isNotEmpty() })
             Plan(name, notes.joinToString(" · "), items)
         }.filter { it.items.isNotEmpty() }
-        return Parsed(plans, problems)
+        return Parsed(plans, problems, push)
     }
 
     /**

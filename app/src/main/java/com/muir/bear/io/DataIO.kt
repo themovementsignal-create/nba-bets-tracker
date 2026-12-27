@@ -13,11 +13,14 @@ import com.muir.bear.Graph
 import com.muir.bear.data.Exercise
 import com.muir.bear.data.MuscleData
 import com.muir.bear.data.ExerciseType
+import com.muir.bear.data.Prefs
+import com.muir.bear.data.put
 import com.muir.bear.data.Workout
 import com.muir.bear.data.WorkoutSet
 import com.muir.bear.domain.Backups
 import com.muir.bear.domain.ExerciseNames
 import com.muir.bear.domain.Calc
+import com.muir.bear.domain.MainLifts
 import com.muir.bear.domain.StrongCsv
 import com.muir.bear.domain.TemplateImport
 import com.muir.bear.data.Template
@@ -342,6 +345,7 @@ object DataIO {
         val fileRestIgnored: Boolean,
         val superset: String = "",
         val warmup: Boolean = false,
+        val main: Boolean = false,
     )
 
     /** One template as it will be imported; [name] already has "(2)" if the file's name is taken. */
@@ -351,6 +355,8 @@ object DataIO {
         val templates: List<PreviewTemplate>,
         val newExercises: List<String>,
         val problems: List<String>,
+        /** Muscles the file pushes. These, and the exercises marked [PreviewItem.main], would replace yours. */
+        val push: List<String> = emptyList(),
     )
 
     data class TemplateImportResult(val templates: List<String>, val newExercises: List<String>, val problems: List<String>)
@@ -394,17 +400,19 @@ object DataIO {
                     fileRestIgnored = ex != null && item.restSeconds != null && item.restSeconds != ex.restSeconds,
                     superset = item.superset,
                     warmup = item.warmup,
+                    main = item.main && !item.warmup,
                 )
             })
         }
         val unknown = templates.flatMap { it.items }.filter { it.matched == null }.map { it.name }.distinctBy(ExerciseNames::key)
-        return TemplatePreview(templates, unknown, parsed.problems)
+        return TemplatePreview(templates, unknown, parsed.problems, parsed.push)
     }
 
     /**
      * Adds the templates in [text]. Exercises are matched to the library by name; ones it doesn't
      * know are added as custom exercises (type from the file, or guessed). Never changes or removes
-     * anything that's already there: a name already in use gets "(2)" added.
+     * anything that's already there: a name already in use gets "(2)" added. Main lifts marked in the
+     * file, and muscles it pushes, become yours (the review says so first).
      */
     suspend fun importTemplates(text: String, only: Set<Int>? = null): TemplateImportResult {
         val all = TemplateImport.parse(text)
@@ -418,6 +426,7 @@ object DataIO {
             val existing = dao.allTemplates()
             val unique = uniqueNames(parsed.templates.map { it.name }, existing.map { it.name })
             var order = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val main = mutableListOf<Long>()
             for ((pi, plan) in parsed.templates.withIndex()) {
                 val name = unique[pi]
                 val tid = dao.insertTemplate(Template(name = name, kind = TemplateKind.STRENGTH, sortOrder = order++, notes = plan.notes))
@@ -429,6 +438,7 @@ object DataIO {
                         created += saved.name
                         saved
                     }
+                    if (item.main && !item.warmup) main += ex.id
                     dao.insertTemplateExercise(
                         TemplateExercise(
                             templateId = tid, exerciseId = ex.id, position = pos, sets = item.sets, target = item.target,
@@ -438,6 +448,8 @@ object DataIO {
                 }
                 added += name
             }
+            if (main.isNotEmpty()) dao.put(Prefs.MAIN_LIFTS, main.distinct().take(MainLifts.MOST))
+            if (parsed.push.isNotEmpty()) dao.put(Prefs.PUSH_MUSCLES, parsed.push)
         }
         MuscleData.fillMissing()
         return TemplateImportResult(added, created, parsed.problems)

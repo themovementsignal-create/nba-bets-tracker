@@ -153,23 +153,20 @@ fun rememberBreath(): Float {
     return v
 }
 
-/** Half-circle gauge filled to [fraction] (0–1), with a dot at the end. */
-@Composable
-fun HalfGauge(fraction: Float, modifier: Modifier = Modifier) {
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val fill = MaterialTheme.colorScheme.primary
-    val dot = MaterialTheme.colorScheme.onSurface
-    val shown = fraction.coerceIn(0f, 1f) * rememberDrawIn(900)
-    Canvas(modifier) {
-        val stroke = size.width * 0.055f
-        val d = size.width - stroke
-        val topLeft = Offset(stroke / 2, stroke / 2)
-        val arc = Size(d, d)
-        drawArc(track, 180f, 180f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
-        drawArc(fill, 180f, 180f * shown, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
-        val angle = Math.toRadians((180.0 + 180.0 * shown))
-        val r = d / 2
-        val c = Offset(size.width / 2, size.width / 2)
-        if (shown > 0.02f) drawCircle(dot, stroke * 0.85f, Offset(c.x + (r * kotlin.math.cos(angle)).toFloat(), c.y + (r * kotlin.math.sin(angle)).toFloat()))
-    }
+/**
+ * Lets the UI test switch off list-item move animations: they start inside a layout pass, which
+ * the Compose test clock can't handle (issuetracker.google.com/issues/325299275). Always on in the app.
+ */
+object Motion {
+    /** Off in tests: animations keep Compose busy and make UI tests flaky. */
+    @Volatile var animateLists = true
+    /** Small extras that move by themselves: also off when the phone asks for less motion. */
+    val lively: Boolean get() = animateLists && android.animation.ValueAnimator.areAnimatorsEnabled()
+    /** When the current screen opened: cards only animate in just after that, never on scroll. */
+    @Volatile var openedAt = 0L
+    /** Cards animated since then, for a small stagger. */
+    @Volatile var risen = 0
+
+    fun screenOpened() { openedAt = android.os.SystemClock.uptimeMillis(); risen = 0 }
+    fun justOpened(windowMs: Long = 900): Boolean = animateLists && android.os.SystemClock.uptimeMillis() - openedAt < windowMs
 }
