@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -65,6 +66,7 @@ import com.muir.bear.domain.ChartScale
 import com.muir.bear.domain.Readiness
 import com.muir.bear.ui.theme.BearColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
 // Every chart in the app is one of these, drawn by hand so there's no chart library to carry. One look: thin
@@ -507,13 +509,19 @@ private fun rememberReveal(replay: Any?, ms: Int = 650): Pair<Animatable<Float, 
     val p = remember { Animatable(if (drawn == key || !Motion.lively) 1f else 0f) }
     // Lists prepare rows before you reach them, so it waits until it's really on the page.
     var placed by remember { mutableStateOf(false) }
-    LaunchedEffect(placed, key) {
-        if (!placed || drawn == key) return@LaunchedEffect
-        val first = drawn == null
-        drawn = key
-        if (!Motion.lively) return@LaunchedEffect
-        p.snapTo(0f)
-        p.animateTo(1f, tween(if (first) ms else 350, easing = FastOutSlowInEasing))
+    // Not restarted by [placed]: that cut the drawing off at nothing when the page was laid out first.
+    LaunchedEffect(key) {
+        if (drawn != key) {
+            snapshotFlow { placed }.first { it }
+            val first = drawn == null
+            drawn = key
+            if (Motion.lively) {
+                p.snapTo(0f)
+                p.animateTo(1f, tween(if (first) ms else 350, easing = FastOutSlowInEasing))
+            }
+        }
+        // However it got here, it ends up drawn.
+        p.snapTo(1f)
     }
     return p to Modifier.onPlaced { placed = true }
 }
